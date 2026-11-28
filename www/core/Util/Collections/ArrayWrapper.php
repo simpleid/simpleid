@@ -78,7 +78,7 @@ use \ArrayIterator;
  * @implements ArrayAccess<string, mixed>
  * @implements IteratorAggregate<string, mixed>
  */
-class ArrayWrapper implements ArrayAccess, Countable, IteratorAggregate {
+class ArrayWrapper implements DotNotationInterface, ArrayAccess, Countable, IteratorAggregate {
     /** @var array<mixed> the underlying array */
     protected $container = [];
 
