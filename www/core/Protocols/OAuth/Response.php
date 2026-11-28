@@ -24,7 +24,7 @@ namespace SimpleID\Protocols\OAuth;
 use \Base;
 use SimpleID\Protocols\CustomRedirectResponse;
 use SimpleID\Protocols\FormResponse;
-use SimpleID\Util\ArrayWrapper;
+use SimpleID\Util\Collections\ArrayWrapper;
 
 /**
  * A class representing an OAuth authorization or token (or similar)

@@ -25,7 +25,7 @@ namespace SimpleID\Store;
 use Symfony\Component\Yaml\Yaml;
 use SimpleID\Models\User;
 use SimpleID\Models\Client;
-use SimpleID\Util\ArrayWrapper;
+use SimpleID\Util\Collections\ArrayWrapper;
 
 /**
  * A data store module that uses the file system for all of

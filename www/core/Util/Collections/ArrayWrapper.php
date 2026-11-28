@@ -20,7 +20,7 @@
  * 
  */
 
-namespace SimpleID\Util;
+namespace SimpleID\Util\Collections;
 
 use \InvalidArgumentException;
 use \ArrayAccess;

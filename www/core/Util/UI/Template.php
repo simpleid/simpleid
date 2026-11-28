@@ -25,7 +25,7 @@ namespace SimpleID\Util\UI;
 use \Base;
 use \Markdown;
 use \Template as F3Template;
-use SimpleID\Util\ArrayWrapper;
+use SimpleID\Util\Collections\ArrayWrapper;
 
 /**
  * An extension to the Fat-Free Framework `Template` class.

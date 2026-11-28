@@ -22,7 +22,7 @@
 
 namespace SimpleID\Models;
 
-use SimpleID\Util\ArrayWrapper;
+use SimpleID\Util\Collections\ArrayWrapper;
 use SimpleID\Store\Storable;
 
 /**

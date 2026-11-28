@@ -22,7 +22,7 @@
 
 namespace SimpleID\Protocols\OpenID;
 
-use SimpleID\Util\ArrayWrapper;
+use SimpleID\Util\Collections\ArrayWrapper;
 
 /**
  * An abstract class representing an OpenID message (request

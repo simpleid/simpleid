@@ -22,7 +22,7 @@
 
 namespace SimpleID\Util\Forms;
 
-use SimpleID\Util\ArrayWrapper;
+use SimpleID\Util\Collections\ArrayWrapper;
 
 /**
  * A wrapper around an array used to store the state of a form.
