@@ -1,18 +1,22 @@
+# Local configuration files
 composer.site.json
-.phpunit.result.cache
+conf/
+www/.htaccess
+www/config.php*
 
-node_modules/
-
+# Build
 api/
 build/apigen.phar
-log/
+www/html/assets/*.map
+
+# Tests
+.phpunit.result.cache
 tests/frontend/*.html
 tests/frontend/*.txt
 tests/frontend/*-return.yml
 tests/temp
 tmp/
-www/.htaccess
-www/config.php
+
+# Vendor
+node_modules/
 www/vendor/
-www/html/.sass-cache/
-www/html/assets/*.map
