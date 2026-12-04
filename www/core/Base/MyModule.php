@@ -32,6 +32,7 @@ use SimpleID\Protocols\ProtocolResultEvent;
 use SimpleID\Store\StoreManager;
 use SimpleID\Util\Events\OrderedDataCollectionEvent;
 use SimpleID\Util\Events\UIBuildEvent;
+use SimpleID\Util\UI\BlocksPageTrait;
 use SimpleID\Util\UI\Template;
 
 /**
@@ -40,6 +41,8 @@ use SimpleID\Util\UI\Template;
  * @since 0.7
  */
 class MyModule extends Module {
+    use BlocksPageTrait;
+
     static function init($f3) {
         $f3->route('GET /my/dashboard', 'SimpleID\Base\MyModule->dashboard');
         $f3->route('GET /my/apps [sync]', 'SimpleID\Base\MyModule->apps_sync');
@@ -342,28 +345,6 @@ class MyModule extends Module {
         $this->f3->set('nav', $event->getResults());
     }
 
-    /**
-     * Generic function to display a page comprising blocks returned
-     * from a hook.
-     *
-     * @param string $title the page title
-     * @param string $event_name the hook to call
-     * @return void
-     */
-    protected function blocksPage($title, $event_name) {
-        // Require HTTPS, redirect if necessary
-        $this->checkHttps('redirect', true);
-
-        $event = new UIBuildEvent($event_name);
-        \Events::instance()->dispatch($event);
-
-        $tpl = Template::instance();
-        $tpl->mergeAttachments($event);
-        $this->f3->set('blocks', $event->getBlocks());
-        $this->f3->set('title', $title);
-        $this->f3->set('layout', 'my_blocks.html');
-        print $tpl->render('page.html');
-    }
 }
 
 ?>
