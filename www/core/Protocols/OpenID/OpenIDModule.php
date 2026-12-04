@@ -1094,6 +1094,30 @@ class OpenIDModule extends Module implements ProtocolResult {
             'links' => [ [ 'href' => 'https://simpleid.org/docs/2/openid/#claiming', 'name' => $this->f3->get('intl.common.more_info') ] ],
         ]);
     }
+
+    /**
+     * Returns a block information for the user's public page.
+     *
+     * @param UIBuildEvent $event the event to collect the
+     * user information block
+     * @return void
+     */
+    function onUserBlocks(UIBuildEvent $event) {
+        $store = StoreManager::instance();
+        
+        $params = $event->getParams();
+        $user = $store->loadUser($params['uid']);
+
+        $xrds_location = $this->getCanonicalURL('@openid_user_xrds');
+        header('X-XRDS-Location: ' . $xrds_location);
+
+        $this->f3->set('xrds', $xrds_location);
+        if ($user->hasLocalOpenIDIdentity()) {
+            $this->f3->set('local_id', $user["identity"]);
+        }
+
+        $this->f3->set('head', 'openid_head.html');
+    }
 }
 
 ?>
