@@ -39,6 +39,7 @@ use SimpleID\Util\Events\UIBuildEvent;
 use SimpleID\Util\Forms\FormBuildEvent;
 use SimpleID\Util\Forms\FormSubmitEvent;
 use SimpleID\Util\Forms\FormState;
+use SimpleID\Util\UI\AttachmentManagerInterface;
 use SimpleID\Util\UI\Template;
 
 /**
@@ -1104,7 +1105,7 @@ class OpenIDModule extends Module implements ProtocolResult {
      */
     function onUserBlocks(UIBuildEvent $event) {
         $store = StoreManager::instance();
-        
+
         $params = $event->getParams();
         $user = $store->loadUser($params['uid']);
 
@@ -1116,7 +1117,7 @@ class OpenIDModule extends Module implements ProtocolResult {
             $this->f3->set('local_id', $user["identity"]);
         }
 
-        $this->f3->set('head', 'openid_head.html');
+        $event->addAttachment(AttachmentManagerInterface::HEAD_ATTACHMENT, [ 'src' => 'includes/openid_head.html' ]);
     }
 }
 

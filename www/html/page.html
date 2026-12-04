@@ -7,7 +7,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
     <link rel="shortcut icon" href="{{ @base_path }}html/simpleid.ico" type="image/x-icon">
 
-    <include href="{{ @head }}" if="{{ @@head }}" />
+    <check if="{{ @@attachments.head }}"><repeat group="{{ @attachments.head }}" value="{{ @attachment }}">
+      <check if="{{ @@attachment.src }}">
+        <true><include href="{{ @attachment.src }}" /></true>
+        <false>{{ @@attachment.inline | raw }}</false>
+      </check>
+    </repeat></check>
         
     <link rel="stylesheet" href="{{ @base_path }}html/assets/simpleid.css">
     <check if="{{ @@attachments.css }}"><repeat group="{{ @attachments.css }}" value="{{ @attachment }}">
@@ -117,6 +122,13 @@
         </div>
       </footer>
     </section>
+
+    <check if="{{ @@attachments.footer }}"><repeat group="{{ @attachments.footer }}" value="{{ @attachment }}">
+      <check if="{{ @@attachment.src }}">
+        <true><include href="{{ @attachment.src }}" /></true>
+        <false>{{ @@attachment.inline | raw }}</false>
+      </check>
+    </repeat></check>
 
     <check if="{{ @@attachments.js }}">
       <repeat group="{{ @attachments.js }}" value="{{ @attachment }}">
