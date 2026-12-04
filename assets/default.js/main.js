@@ -38,9 +38,6 @@ Alpine.magic('format', () => (template, data = {}) => {
   });
 });
 
-window.Alpine = Alpine;
-Alpine.start();
-
 window.deepmerge = deepmerge;
 window.Alpine = Alpine;
 queueMicrotask(() => {
