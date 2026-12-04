@@ -39,13 +39,15 @@ trait BlocksPageTrait {
      *
      * @param string $title the page title
      * @param string $event_name the name of the event
+     * @param ?array<string, mixed> $params additional parameters to attach
+     * to the UIEvent
      * @return void
      */
-    protected function blocksPage($title, $event_name) {
+    protected function blocksPage($title, $event_name, ?array $params = null) {
         // Require HTTPS, redirect if necessary
         $this->checkHttps('redirect', true);
 
-        $event = new UIBuildEvent($event_name);
+        $event = new UIBuildEvent($event_name, $params);
         \Events::instance()->dispatch($event);
 
         $tpl = Template::instance();
