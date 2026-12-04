@@ -29,10 +29,13 @@ use SimpleID\Auth\AuthManager;
 use SimpleID\Store\StoreManager;
 use SimpleID\Util\SecurityToken;
 use SimpleID\Util\Events\UIBuildEvent;
+use SimpleID\Util\UI\BlocksPageTrait;
 use SimpleID\Util\UI\Template;
 
 
 class UserModule extends Module {
+    use BlocksPageTrait;
+
     static function init($f3) {
         $f3->route('GET @user: /user/@uid', 'SimpleID\Base\UserModule->user');
     }
@@ -68,18 +71,8 @@ class UserModule extends Module {
                 $dispatcher->dispatch($event);
                 if ($event->isPropagationStopped()) return;
 
-                $xrds_location = $this->getCanonicalURL('@openid_user_xrds');
-                header('X-XRDS-Location: ' . $xrds_location);
-                
-                $this->f3->set('message', $this->f3->get('intl.core.user.user_page', $params['uid']));
-                
-                $this->f3->set('title', $user['uid']);
-                $this->f3->set('xrds', $xrds_location);
-                if ($user->hasLocalOpenIDIdentity()) {
-                    $this->f3->set('local_id', $user["identity"]);
-                }
-
-                $this->f3->set('head', 'openid_head.html');
+                $this->blocksPage($user['uid'], 'user_blocks', [ 'uid' => $user['uid'] ]);
+                return;
             }
         }
         
@@ -117,6 +110,21 @@ class UserModule extends Module {
         
         $event->addBlock('userinfo', $html, -1, [
             'title' => $this->f3->get('intl.core.user.userinfo_title')
+        ]);
+    }
+
+    /**
+     * Returns a block information for the user's public page.
+     *
+     * @param UIBuildEvent $event the event to collect the
+     * user information block
+     * @return void
+     */
+    function onUserBlocks(UIBuildEvent $event) {
+        $params = $event->getParams();
+
+        $event->addBlock('welcome', $this->f3->get('intl.core.user.user_page', [$params['uid']]), -10, [
+            'title' => $this->f3->get('intl.core.user.user_title')
         ]);
     }
 }

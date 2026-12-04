@@ -42,6 +42,28 @@ interface AttachmentManagerInterface {
     const CSS_ATTACHMENT = 'css';
 
     /**
+     * Constant specifying the attachment type for HTML to be included
+     * in the footer area.
+     * 
+     * The attachment should be specified as an array with one of the following keys:
+     * 
+     * - inline: the html code to be emdedded
+     * - src: the path to the template
+     */
+    const FOOTER_ATTACHMENT = 'footer';
+
+    /**
+     * Constant specifying the attachment type for HTML to be included
+     * in the `<head>` tag.
+     * 
+     * The attachment should be specified as an array with one of the following keys:
+     * 
+     * - inline: the html code to be emdedded
+     * - src: the path to the template
+     */
+    const HEAD_ATTACHMENT = 'head';
+
+    /**
      * Constant specifying the attachment type for Javascript.
      * 
      * The attachment should be specified as an array with one of inline or src,

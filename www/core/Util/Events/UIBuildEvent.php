@@ -40,14 +40,20 @@ class UIBuildEvent extends BaseEvent implements \GenericEventInterface, UIBuilde
     /** @var \SimpleID\Util\UI\UIBuilder */
     protected $builder;
 
+    /** @var ?array<string, mixed> */
+    protected $params;
+
     /**
      * Creates a UI build event
      * 
      * @param string $eventName the name of the event, or the name
+     * @param ?array<string, mixed> $params additional parameters to the event made
+     * available to listeners
      */
-    public function __construct($eventName = null) {
+    public function __construct($eventName = null, ?array $params = null) {
         $this->setEventName($eventName);
         $this->builder = new UIBuilder();
+        $this->params = $params;
     }
 
     /**
@@ -57,6 +63,15 @@ class UIBuildEvent extends BaseEvent implements \GenericEventInterface, UIBuilde
      */
     public function getUIBuilder() {
         return $this->builder;
+    }
+
+    /**
+     * Returns additional parameters attached to this event
+     * 
+     * @return ?array<string, mixed>
+     */
+    public function getParams() {
+        return $this->params;
     }
 
     /**
