@@ -132,7 +132,7 @@ class Template extends F3Template implements AttachmentManagerInterface {
         $out .= '</table>';         
         $out .= '</div>';
 
-        return $out;        
+        return $out;
     }
 
     /**
@@ -168,6 +168,59 @@ class Template extends F3Template implements AttachmentManagerInterface {
         $out .= '</div>';
 
         return $out;
+    }
+
+    /**
+     * Converts a CSS `f3-var` function into a FatFree template variable.
+     * This is useful when templating CSS stylesheets as FatFree template variable
+     * delimiters `{{` and `}}` cause errors when used in CSS.
+     * 
+     * Double hyphens in the CSS function are converted into dots in the
+     * FatFree template variable.
+     * 
+     * Examples:
+     * 
+     * - `f3-var(foo)` -> `{{ @@foo }}`
+     * - `f3-var(bar--baz)` -> `{{ @@bar.baz }}`
+     * 
+     * This is used as a pre-renderer as part of the `Preview::beforerender()` function.
+     * 
+     * @param string $contents the contents of the template
+     * @param string $view the name of the template
+     * @return string the template
+     */
+    public static function cssPrerender($contents, $view) {
+        $variable_converter = function($matches) {
+            $var = str_replace('--', '.', $matches[1]);
+            return '{{ @@' . $var . ' }}';
+        };
+        $contents = preg_replace_callback("/f3-var\\(([a-zA-Z_\\x80-\\xff-][a-zA-Z0-9_\\x80-\\xff-]*)\\)/", $variable_converter, $contents);
+
+        return $contents;
+    }
+
+    /**
+     * Converts the CSS-styled contents into a FatFree template using the
+     * `cssPrerender` function.
+     * 
+     * ```
+     * <css_prerender>
+     * h1 { color: f3-var(foo); }
+     * </css_prerender>
+     * ```
+     * 
+     * Here `f3-var(foo)` is converted to `{{ @@foo }}` before being passed
+     * onto the template engine.
+     * 
+     * @param array<string, mixed> $node the template node
+     * @return string the compiled PHP code
+     */
+    public function _css_prerender(array $node) {
+        $php = '<?php $this->beforerender("SimpleID\\Util\\UI\\Template::cssPrerender") ?>';
+        $php .= $this->build($node);
+        $php .= '<?php array_pop($this->trigger["beforerender"]) ?>';
+
+        return $php;
     }
 
     /**
