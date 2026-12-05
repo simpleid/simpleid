@@ -85,7 +85,7 @@ trait AttachmentManagerTrait {
      */
     public function getAttachmentsByType(string $attachment_type): array {
         if (!isset($this->attachments[$attachment_type])) return [];
-        return array_unique($this->attachments[$attachment_type]);
+        return array_unique($this->attachments[$attachment_type], SORT_REGULAR);
     }
 
     /**

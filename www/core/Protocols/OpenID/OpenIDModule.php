@@ -800,7 +800,12 @@ class OpenIDModule extends Module implements ProtocolResult {
             if ($reason == self::CHECKID_RETURN_TO_SUSPECT) {
                 $this->f3->set('return_to_suspect', true);
                 $this->f3->set('suspect_url', 'https://simpleid.org/documentation/troubleshooting/returnto-discovery-failure');
-                $this->f3->set('js_data.intl.openid_suspect', $this->f3->get('intl.core.openid.suspect_js_1') . "\n\n" . $this->f3->get('intl.core.openid.suspect_js_2'));
+                $this->f3->set('js_data.intl.yes', $this->f3->get('intl.common.yes'));
+                $this->f3->set('js_data.intl.no', $this->f3->get('intl.common.no'));
+                $this->f3->set('js_data.intl.openid_suspect_confirm_title', $this->f3->get('intl.core.openid.suspect_confirm_title'));
+                $this->f3->set('js_data.intl.openid_suspect_confirm_message', $this->f3->get('intl.core.openid.suspect_confirm_message'));
+
+                $tpl->addAttachment(AttachmentManagerInterface::FOOTER_ATTACHMENT, [ 'src' => 'includes/messagebox.html' ]);
             }
         }
         

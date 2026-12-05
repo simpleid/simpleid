@@ -177,7 +177,8 @@ class OTPAuthSchemeModule extends AuthSchemeModule {
                             'title' => $this->f3->get('intl.common.disable'),
                             'class' => 'is-danger',
                             'url' => 'auth/otp',
-                            'params' => [ 'op' => 'disable' ]
+                            'params' => [ 'op' => 'disable' ],
+                            'confirm' => $this->f3->get('intl.core.auth_otp.otp_disable_confirm')
                         ]
                     ]
                 ]

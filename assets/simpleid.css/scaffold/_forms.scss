@@ -157,10 +157,16 @@ $valid-color: var(--green) !default;
     font-size: util.font-size(sm);
   }
 
+  &.is-ghost {
+    border-width: 0;
+    background-color: inherit;
+    &:hover, &:focus { background-color: $button-background-color; }
+  }
+
   &.is-badge {
     @include util.padding-x(util.size(2));
     @include util.padding-y(util.size(0));
-    margin-bottom: 0;
+    margin-block-end: 0;
     border-radius: 3px;
     font-weight: util.font-weight(normal);
     font-size: util.font-size(sm);
