@@ -1,14 +1,14 @@
 @use 'sass:string';
 @use 'cerberus' with (
-    $button-hover: string.unquote('{{ @lightmode.button_hover }}'),
-    $email-bg-dark: string.unquote('{{ @@darkmode.email_bg }}'),
-    $content-bg-dark: string.unquote('{{ @@darkmode.content_bg }}'),
-    $content-text-dark: string.unquote('{{ @@darkmode.content_text }}'),
-    $button-bg-dark: string.unquote('{{ @@darkmode.button_bg }}'),
-    $button-border-dark: string.unquote('{{ @@darkmode.button_border }}'),
-    $button-hover-dark: string.unquote('{{ @@darkmode.button_hover }}'),
-    $button-text-dark: string.unquote('{{ @@darkmode.button_text }}'),
-    $footer-text-dark: string.unquote('{{ @@darkmode.footer_text }}')
+    $button-hover: f3-var(lightmode--button_hover),
+    $email-bg-dark: f3-var(darkmode--email_bg),
+    $content-bg-dark: f3-var(darkmode--content_bg),
+    $content-text-dark: f3-var(darkmode--content_text),
+    $button-bg-dark: f3-var(darkmode--button_bg),
+    $button-border-dark: f3-var(darkmode--button_border),
+    $button-hover-dark: f3-var(darkmode--button_hover),
+    $button-text-dark: f3-var(darkmode--button_text),
+    $footer-text-dark: f3-var(darkmode--footer_text)
 );
 
 h1 {
@@ -22,11 +22,11 @@ h2 {
     font-weight: bold;
 }
 
-h1, h2, h3 { color: string.unquote('{{ @lightmode.content_heading }}')/**/; }
+h1, h2, h3 { color: f3-var(lightmode--content_heading); }
 
 @media (prefers-color-scheme: dark) {
     .callout-td, .callout-div {
-        background: string.unquote('{{ @@darkmode.callout_bg }}') !important;
-        color: string.unquote('{{ @@darkmode.callout_text }}') !important;
+        background: f3-var(darkmode--callout_bg) !important;
+        color: f3-var(darkmode--callout_text) !important;
     }
 }
