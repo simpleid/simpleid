@@ -1,7 +1,17 @@
 <script>
 function confirmConsent(ev) {
     if (!ev.target.checked) return; // It's currently checked and we're unchecking it
-    if (!confirm(simpleid.intl.openid_suspect)) ev.target.checked = false;
+    this.$dispatch('messagebox', { 
+      title: simpleid.intl.openid_suspect_confirm_title,
+      message: simpleid.intl.openid_suspect_confirm_message,
+      size: 'sm',
+      defaultButtonIndex: 1,
+      closeButtonIndex: 1,
+      buttons: [
+        { text: simpleid.intl.yes, class: 'is-danger' },
+        { text: simpleid.intl.no, action: () => { ev.target.checked = false; } }
+      ]
+    });
 }
 </script>
 

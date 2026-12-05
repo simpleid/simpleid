@@ -32,6 +32,7 @@ use SimpleID\Protocols\ProtocolResultEvent;
 use SimpleID\Store\StoreManager;
 use SimpleID\Util\Events\OrderedDataCollectionEvent;
 use SimpleID\Util\Events\UIBuildEvent;
+use SimpleID\Util\UI\AttachmentManagerInterface;
 use SimpleID\Util\UI\BlocksPageTrait;
 use SimpleID\Util\UI\Template;
 
@@ -138,13 +139,18 @@ class MyModule extends Module {
         $token = new SecurityToken();
 
         $tpl = Template::instance();
+        $tpl->addAttachment(AttachmentManagerInterface::FOOTER_ATTACHMENT, [ 'src' => 'includes/messagebox.html' ]);
+
         $this->f3->set('tk', $token->generate('apps', SecurityToken::OPTION_BIND_SESSION));
         $this->f3->set('title', $this->f3->get('intl.core.my.apps_title'));
         $this->f3->set('js_data.intl', [
             'first_time_label' => $this->f3->get('intl.core.my.first_time_label'),
             'last_time_label' => $this->f3->get('intl.core.my.last_time_label'),
             'consents_label' => $this->f3->get('intl.core.my.consents_label'),
-            'app_confirm_delete' => $this->f3->get('intl.core.my.app_confirm_delete')
+            'app_confirm_delete' => $this->f3->get('intl.core.my.app_confirm_delete'),
+            'dangerous_action_warning' => $this->f3->get('intl.core.common.dangerous_action_warning'),
+            'yes' => $this->f3->get('intl.core.common.yes'),
+            'no' => $this->f3->get('intl.core.common.no'),
         ]);
         $this->f3->set('layout', 'my_apps.html');
         print $tpl->render('page.html');
@@ -291,6 +297,7 @@ class MyModule extends Module {
         $event->addBlock('credentials', $tpl->render('my_credentials.html', false), -1, [
             'title' => $this->f3->get('intl.core.my.credentials_title')
         ]);
+        $event->addAttachment(AttachmentManagerInterface::FOOTER_ATTACHMENT, [ 'src' => 'includes/messagebox.html' ]);
 
         $event->addBlock('activity', $tpl->render('my_activity.html', false), 0, [
             'title' => $this->f3->get('intl.core.my.activity_title')
