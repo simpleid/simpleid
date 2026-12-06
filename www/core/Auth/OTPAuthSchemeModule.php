@@ -193,10 +193,10 @@ class OTPAuthSchemeModule extends AuthSchemeModule {
     }
 
     /**
-     * @param FormBuildEvent $event
+     * @param LoginFormBuildEvent $event
      * @return void
      */
-    public function onLoginFormBuild(FormBuildEvent $event) {
+    public function onLoginFormBuild(LoginFormBuildEvent $event) {
         $form_state = $event->getFormState();
 
         if ($form_state['mode'] == AuthManager::MODE_VERIFY) {
@@ -206,10 +206,16 @@ class OTPAuthSchemeModule extends AuthSchemeModule {
             /** @var \SimpleID\Models\User $test_user */
             $test_user = $store->loadUser($form_state['uid']);
             if (!isset($test_user['otp'])) return;
-            if ($test_user->exists('otp.recovery') && $test_user->get('otp.recovery')) return;
+            if ($test_user->exists('otp.recovery') && $test_user->get('otp.recovery')) {
+                $event->stopPropagation();
+                return;
+            }
 
             $uaid = $auth->assignUAID();
-            if (in_array($uaid, $test_user['otp']['remember'])) return;
+            if (in_array($uaid, $test_user['otp']['remember'])) {
+                $event->stopPropagation();
+                return;
+            }
 
             $tpl = Template::instance();
 
