@@ -266,7 +266,9 @@ class AuthModule extends Module {
 
             $dispatcher->dispatch($event);
             $blocks = $event->getBlocksGroupedByRegion();
-            if (isset($blocks[LoginFormBuildEvent::DEFAULT_REGION]) && (count($blocks[LoginFormBuildEvent::DEFAULT_REGION]) > 0)) {
+            if (!$event->isPropagationStopped()
+                && isset($blocks[LoginFormBuildEvent::DEFAULT_REGION]) && (count($blocks[LoginFormBuildEvent::DEFAULT_REGION]) > 0)) {
+                $form_state['verify_forms'] = $blocks;
                 $this->loginForm($params, $form_state);
                 return;
             }
@@ -330,7 +332,7 @@ class AuthModule extends Module {
      * - `modules` - if login is successful, an array of authentication modules
      * - `uid` - the user ID entered by the user or requested for verification
      * - `verify_forms` - if mode is AuthManager::MODE_VERIFY, an array of UI blocks containing
-     *   the verificationinterface
+     *   the verification interface
      * 
      * Authentication modules may define additional variables in the form state.
      *
@@ -349,17 +351,11 @@ class AuthModule extends Module {
 
         // 2. Build the forms
         if (($form_state['mode'] == AuthManager::MODE_VERIFY) && isset($form_state['verify_forms'])) {
-            $forms = [ 'default' => $form_state['verify_forms'] ];
+            $forms = $form_state['verify_forms'];
             unset($form_state['verify_forms']);
         } else {
             $event = new LoginFormBuildEvent($form_state, 'login_form_build');
-
-            if ($form_state['mode'] != AuthManager::MODE_IDENTIFY_USER) {
-                $this->f3->set('uid', $form_state['uid']);
-                $this->f3->set('allow_change_uid', ($form_state['mode'] != AuthManager::MODE_REENTER_CREDENTIALS));
-                $event->showUIDBlock();
-            }
-
+            
             \Events::instance()->dispatch($event);
             $forms = $event->getBlocksGroupedByRegion();
             $tpl->mergeAttachments($event);
@@ -433,6 +429,20 @@ class AuthModule extends Module {
 
         header('X-Frame-Options: DENY');
         print $tpl->render('page.html');
+    }
+
+    /**
+     * @param LoginFormBuildEvent $event
+     * @return void
+     */
+    public function onLoginFormBuild(LoginFormBuildEvent $event) {
+        $form_state = $event->getFormState();
+
+        if ($form_state['mode'] != AuthManager::MODE_IDENTIFY_USER) {
+            $this->f3->set('uid', $form_state['uid']);
+            $this->f3->set('allow_change_uid', ($form_state['mode'] != AuthManager::MODE_REENTER_CREDENTIALS));
+            $event->showUIDBlock();
+        }
     }
 }
 
