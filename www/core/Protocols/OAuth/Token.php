@@ -142,8 +142,12 @@ abstract class Token {
 
     /**
      * Returns the type of the token (e.g. `access_token`, `refresh_token`).
-     * Subclasses must implement this method
+     * Subclasses must implement this method.
      * 
+     * The value should be a value that is registered in the OAuth Token Type
+     * Hint Registry.
+     * 
+     * @see https://www.iana.org/assignments/oauth-parameters#token-type-hint
      * @return string the token type
      */
     abstract public function getType(): string;
