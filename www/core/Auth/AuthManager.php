@@ -237,6 +237,17 @@ class AuthManager extends Prefab {
     }
 
     /**
+     * Returns the name of the modules that used to
+     * authenticate the user in this session.
+     * 
+     * @return array<string> an array of fully qualified class names of the modules
+     * involved in the authentication process
+     */
+    public function getAuthModuleNames() {
+        return (isset($this->auth_info['modules'])) ? $this->auth_info['modules'] : null;
+    }
+
+    /**
      * Returns the time the user was authenticated (including via
      * automatic authentication).
      *
