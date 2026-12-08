@@ -45,10 +45,24 @@ trait AuthResultTrait {
     /**
      * Returns the authenticated user
      * 
-     * @return User the user
+     * @return ?User the user
      */
     public function getUser(): ?User {
         return $this->user;
+    }
+
+    /**
+     * Initialises the authentication level.
+     * 
+     * As authentication may be a multi-step process, there may be an existing
+     * authentication level that needs to be initialised pending the final
+     * result.
+     * 
+     * @param int $auth_level the initial authentication level
+     * @return void
+     */
+    protected function initAuthLevel($auth_level) {
+        $this->auth_level = $auth_level;
     }
 
     /**
@@ -72,7 +86,21 @@ trait AuthResultTrait {
     }
 
     /**
-     * Returns the name of the modules that authenticated user.
+     * Initialises the list of modules that authenticated the user.
+     * 
+     * As authentication may be a multi-step process, there may be an existing
+     * list of authentication modules processing the request before the final
+     * result is known.
+     * 
+     * @param array<string> $auth_module_names the list of modules
+     * @return void
+     */
+    protected function initAuthModuleNames(array $auth_module_names) {
+        $this->auth_module_names = $auth_module_names;
+    }
+
+    /**
+     * Returns the name of the modules that authenticated the user.
      * 
      * @return array<string> the name of the modules
      */
