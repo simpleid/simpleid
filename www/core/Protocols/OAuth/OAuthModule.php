@@ -155,13 +155,14 @@ class OAuthModule extends Module implements ProtocolResult {
             return;
         }
         
-        $response_types = preg_split('/\s+/', $request['response_type']);
-        if ($response_types == false) {
+        $response_type = $request['response_type'];
+        $response_type_components = preg_split('/\s+/', $response_type);
+        if ($response_type_components == false) {
             $this->logger->log(LogLevel::ERROR, 'Protocol Error: Incorrect response_type.');
             $this->fatalError($this->f3->get('intl.core.oauth.invalid_response_type'), 400);
             return;
         }
-        if (in_array('token', $response_types)) $response->setResponseMode(Response::FRAGMENT_RESPONSE_MODE);
+        if (in_array('token', $response_type_components)) $response->setResponseMode(Response::FRAGMENT_RESPONSE_MODE);
 
         // 2. client_id (pass 1 - check that it exists)
         if (!isset($request['client_id'])) {
@@ -214,13 +215,11 @@ class OAuthModule extends Module implements ProtocolResult {
         $event = new BaseDataCollectionEvent('oauth_response_types');
         \Events::instance()->dispatch($event);
 
-        $supported_response_types = $event->getResults();
-        foreach ($response_types as $response_type) {
-            if (!in_array($response_type, $supported_response_types)) {
-                $this->logger->log(LogLevel::ERROR, 'Protocol Error: unsupported response_type: ' . $response_type);
-                $response->setError('unsupported_response_type', 'unsupported response_type: ' . $response_type)->renderRedirect();
-                return;
-            }
+        $response_types_supported = $event->getResults();
+        if (!in_array($response_type, $response_types_supported)) {
+            $this->logger->log(LogLevel::ERROR, 'Protocol Error: unsupported response_type: ' . $response_type);
+            $response->setError('unsupported_response_type', 'unsupported response_type: ' . $response_type)->renderRedirect();
+            return;
         }
 
         // 5. PKCE required for native clients - RFC 8252 section 8.1
@@ -888,6 +887,10 @@ class OAuthModule extends Module implements ProtocolResult {
         $dispatcher->dispatch($scope_info_event);
         $scopes = $scope_info_event->getScopeInfoForType('oauth');
 
+        $response_types_event = new BaseDataCollectionEvent('oauth_response_types');
+        $dispatcher->dispatch($response_types_event);
+        $response_types_supported = $response_types_event->getResults();
+
         $config = [
             'issuer' => $this->getCanonicalHost(),
             'authorization_endpoint' => $this->getCanonicalURL('@oauth_auth', '', 'https'),
@@ -895,7 +898,7 @@ class OAuthModule extends Module implements ProtocolResult {
             'revocation_endpoint' => $this->getCanonicalURL('@oauth_revoke', '', 'https'),
             'introspection_endpoint' => $this->getCanonicalURL('@oauth_introspect', '', 'https'),
             'scopes_supported' => array_keys($scopes),
-            'response_types_supported' => [ 'code', 'token', 'code token' ],
+            'response_types_supported' => array_unique($response_types_supported),
             'response_modes_supported' => Response::getResponseModesSupported(),
             'grant_types_supported' => [ 'authorization_code', 'refresh_token' ],
             'token_endpoint_auth_methods_supported' => $this->oauth->getSupportedClientAuthMethods(),
@@ -928,7 +931,7 @@ class OAuthModule extends Module implements ProtocolResult {
      * @return void
      */
     public function onOauthResponseTypes(BaseDataCollectionEvent $event) {
-        $event->addResult([ 'token', 'code' ]);
+        $event->addResult([ 'code', 'token', 'code token' ]);
     }
 
     /** 
