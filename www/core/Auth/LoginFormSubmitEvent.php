@@ -67,20 +67,6 @@ class LoginFormSubmitEvent extends FormSubmitEvent implements AuthResultInterfac
     }
 
     /**
-     * Sets the authentication level.
-     * 
-     * If the authentication level specified in the parameter is less
-     * than the level set by previous listeners to this event, it
-     * is ignored.
-     * 
-     * @param int $auth_level the authentication level
-     * @return void
-     */
-    public function setAuthLevel($auth_level) {
-        $this->auth_level = max($auth_level, $this->auth_level);
-    }
-
-    /**
      * Adds the name of the module that authenticated the user
      * 
      * @param string $auth_module_name the name of the module that

@@ -37,7 +37,9 @@ use SimpleID\Util\Events\BaseEvent;
  * 
  */
 class NonInteractiveAuthEvent extends BaseEvent implements AuthResultInterface {
-    use AuthResultTrait;
+    use AuthResultTrait {
+        setAuthLevel as defaultSetAuthLevel;
+    }
 
     /**
      * Creates a non-interactive authentication event
@@ -76,7 +78,7 @@ class NonInteractiveAuthEvent extends BaseEvent implements AuthResultInterface {
     public function setAuthLevel(int $auth_level) {
         if ($auth_level > AuthManager::AUTH_LEVEL_NON_INTERACTIVE)
             throw new \InvalidArgumentException('Cannot set authentication level higher than AUTH_LEVEL_NON_INTERACTIVE');
-        $this->auth_level = max($auth_level, $this->auth_level);
+        $this->defaultSetAuthLevel($auth_level);
     }
 
     /**

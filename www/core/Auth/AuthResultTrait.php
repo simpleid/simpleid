@@ -58,11 +58,28 @@ trait AuthResultTrait {
      * authentication level that needs to be initialised pending the final
      * result.
      * 
+     * This method differs from {@link setAuthLevel()} in that it does not
+     * perform a comparison against the existing authentication level.
+     * 
      * @param int $auth_level the initial authentication level
      * @return void
      */
     protected function initAuthLevel($auth_level) {
         $this->auth_level = $auth_level;
+    }
+
+    /**
+     * Sets the authentication level.
+     * 
+     * If the authentication level specified in the parameter is less
+     * than the level set by previous listeners to this event, it
+     * is ignored.
+     * 
+     * @param int $auth_level the authentication level
+     * @return void
+     */
+    public function setAuthLevel($auth_level) {
+        $this->auth_level = max($auth_level, $this->auth_level);
     }
 
     /**
