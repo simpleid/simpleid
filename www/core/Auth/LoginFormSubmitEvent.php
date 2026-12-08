@@ -41,16 +41,17 @@ class LoginFormSubmitEvent extends FormSubmitEvent implements AuthResultInterfac
     public function __construct($form_state, $eventName = null) {
         parent::__construct($form_state, $eventName);
 
-        if (isset($form_state['auth_level'])) $this->auth_level = $form_state['auth_level'];
+        if (isset($form_state['auth_level'])) $this->initAuthLevel($form_state['auth_level']);
+        if (isset($form_state['modules'])) $this->initAuthModuleNames($form_state['modules']);
     }
 
     /**
      * {@inheritdoc}
      */
     public function isAuthSuccessful() {
-        if ($this->user != null) return true;
+        if ($this->getUser() != null) return true;
 
-        if (isset($this->form_state['mode']) && ($this->auth_level >= $this->form_state['mode'])) return true;
+        if (isset($this->form_state['mode']) && ($this->getAuthLevel() >= $this->form_state['mode'])) return true;
         return false;
     }
 
@@ -63,20 +64,6 @@ class LoginFormSubmitEvent extends FormSubmitEvent implements AuthResultInterfac
      */
     public function setUser(User $user) {
         $this->user = $user;
-    }
-
-    /**
-     * Sets the authentication level.
-     * 
-     * If the authentication level specified in the parameter is less
-     * than the level set by previous listeners to this event, it
-     * is ignored.
-     * 
-     * @param int $auth_level the authentication level
-     * @return void
-     */
-    public function setAuthLevel($auth_level) {
-        $this->auth_level = max($auth_level, $this->auth_level);
     }
 
     /**

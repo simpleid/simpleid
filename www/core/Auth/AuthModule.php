@@ -26,6 +26,7 @@ use Psr\Log\LogLevel;
 use SimpleID\Module;
 use SimpleID\ModuleManager;
 use SimpleID\Crypt\SecurityToken;
+use SimpleID\Store\StoreManager;
 use SimpleID\Util\Events\GenericStoppableEvent;
 use SimpleID\Util\Forms\FormState;
 use SimpleID\Util\Forms\FormBuildEvent;
@@ -242,11 +243,7 @@ class AuthModule extends Module {
             if ($test_user != null) $form_state['uid'] = $test_user['uid'];
 
             $form_state['auth_level'] = $submit_event->getAuthLevel();
-            if (!isset($form_state['modules'])) {
-                $form_state['modules'] = $submit_event->getAuthModuleNames();
-            } else {
-                $form_state['modules'] = array_merge($form_state['modules'], $submit_event->getAuthModuleNames());
-            }
+            $form_state['modules'] = $submit_event->getAuthModuleNames();
             
         } else {
             $this->f3->set('message', $submit_event->getMessages());
@@ -344,12 +341,23 @@ class AuthModule extends Module {
         $tpl = Template::instance();
         $matrix = \Matrix::instance();
         $config = $this->f3->get('config');
-        if ($form_state == null) $form_state = new FormState([ 'mode' => AuthManager::MODE_IDENTIFY_USER ]);
 
         // 1. Check for HTTPS
         $this->checkHttps('redirect', true);
 
-        // 2. Build the forms
+        // 2. Initialise the form state
+        if ($form_state == null) $form_state = new FormState([ 'mode' => AuthManager::MODE_IDENTIFY_USER ]);
+
+        // If we reentering credentials, we initialise with the existing auth level.
+        // This prevents the auth level from decreasing when reentering credentials
+        if ($form_state['mode'] == AuthManager::MODE_REENTER_CREDENTIALS) {
+            $form_state['auth_level'] = $this->auth->getAuthLevel();
+            $form_state['modules'] = $this->auth->getAuthModuleNames();
+        }
+
+        // 3. Build the forms
+        //    For AuthManager::MODE_VERIFY, the forms have already been built in the login()
+        //    method and saved in verify_forms
         if (($form_state['mode'] == AuthManager::MODE_VERIFY) && isset($form_state['verify_forms'])) {
             $forms = $form_state['verify_forms'];
             unset($form_state['verify_forms']);
@@ -376,9 +384,22 @@ class AuthModule extends Module {
         } else {
             $active_block_id = $forms['default'][0]['id'];
             $switchable = (($form_state['mode'] != AuthManager::MODE_IDENTIFY_USER) && count($forms['default']) > 1);
-            if ($switchable && $this->f3->exists('POST.active_block')) {
+
+            if ($switchable) {
                 $block_ids = $matrix->pick($forms['default'], 'id');
-                if (in_array($this->f3->get('POST.active_block'), $block_ids)) $active_block_id = $this->f3->get('POST.active_block');
+                
+                if ($this->f3->exists('POST.active_block') && in_array($this->f3->get('POST.active_block'), $block_ids)) {
+                    $active_block_id = $this->f3->get('POST.active_block');
+                } elseif (isset($form_state['uid'])) {
+                    $store = StoreManager::instance();
+
+                    /** @var ?\SimpleID\Models\User $test_user */
+                    $test_user = $store->loadUser($form_state['uid']);
+                    if (($test_user != null) && $test_user->exists('auth_login_last_active_block.' . $form_state['mode'])
+                        && in_array($test_user->get('auth_login_last_active_block.' . $form_state['mode']), $block_ids)) {
+                        $active_block_id = $test_user->get('auth_login_last_active_block.' . $form_state['mode']);
+                    }
+                }
             }
         }
         $this->f3->set('switchable', $switchable);
@@ -388,7 +409,7 @@ class AuthModule extends Module {
 
         $this->f3->set('forms', $forms);
 
-        // 3. Build the buttons and security messaging
+        // 4. Build the buttons and security messaging
         switch ($form_state['mode']) {
             case AuthManager::MODE_REENTER_CREDENTIALS:
             case AuthManager::MODE_CREDENTIALS:
@@ -400,14 +421,13 @@ class AuthModule extends Module {
                 if (count($forms['default']) == 0) return; // Nothing to verify
                 $this->f3->set('submit_button', $this->f3->get('intl.common.verify'));
                 $this->f3->set('title', $this->f3->get('intl.common.verify'));
-                // TODO - $user['auth_login_last_active_block'][AuthManager::MODE_VERIFY]
         }
 
         if (isset($form_state['cancel'])) {
             $this->f3->set('cancellable', true);
         }
 
-        // 4. We can't use SecurityToken::BIND_SESSION here because the PHP session is not
+        // 5. We can't use SecurityToken::BIND_SESSION here because the PHP session is not
         // yet stable
         $token = new SecurityToken();
         $tk = $token->generate('login', SecurityToken::OPTION_NONCE);
