@@ -40,6 +40,13 @@ use SimpleID\Util\UI\Template;
  * The regions defined by this class, and their function, can be found in the
  * documentation of the constants below.
  * 
+ * In addition to `region`, the following keys are also defined in the `$additional`
+ * array:
+ * 
+ * - `title` - if multiple authentication methods are available, the name of this
+ *   authentication method shown to the user
+ * - `showSubmitButton` - whether the 'Submit' button is displayed
+ * 
  */
 class LoginFormBuildEvent extends FormBuildEvent implements StoppableEventInterface {
     use StoppableEventTrait;
