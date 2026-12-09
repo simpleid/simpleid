@@ -692,7 +692,7 @@ function user_public_page($uid = NULL) {
     }
 
     $xtpl->parse('main.provider');
-    if ($user["local_identity"]) $xtpl->parse('main.local_id');
+    if (isset($user["local_identity"]) && $user["local_identity"]) $xtpl->parse('main.local_id');
     $xtpl->parse('main');
     $xtpl->out('main');
 }
