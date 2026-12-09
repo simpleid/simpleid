@@ -179,7 +179,7 @@ function user_login() {
     $destination = (isset($GETPOST['destination'])) ? $GETPOST['destination'] : '';
     $state = (isset($GETPOST['s'])) ? $GETPOST['s'] : '';
     $fixed_uid = (isset($_POST['fixed_uid'])) ? $_POST['name'] : NULL;
-    $mode = $_POST['mode'];
+    $mode = isset($_POST['mode']) ? $_POST['mode'] : NULL;
 
     $query = ($state) ? 's=' . rawurlencode($state) : '';
 
