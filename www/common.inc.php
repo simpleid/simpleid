@@ -221,6 +221,9 @@ function parse_http_query($query) {
     $pairs = explode('&', $query);
     
     foreach ($pairs as $pair) {
+        if (strpos($pair, '=') === false) {
+            continue;
+        }
         list ($key, $value) = explode('=', $pair, 2);
         $data[$key] = urldecode($value);
     }
