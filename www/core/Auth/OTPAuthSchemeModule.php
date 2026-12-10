@@ -38,6 +38,8 @@ use SimpleID\Util\UI\Template;
 /**
  * An authentication scheme module that provides two-factor authentication
  * based on a RFC 6238 Time-Based One-Time Password (TOTP).
+ * 
+ * @phpstan-type _OTPParams array{type: string, secret: string, secret_format?: string, algorithm: string, digits: int, period?: int, drift?: int, remember: array<string>}
  */
 class OTPAuthSchemeModule extends AuthSchemeModule {
 
@@ -93,8 +95,8 @@ class OTPAuthSchemeModule extends AuthSchemeModule {
             $this->f3->mock('GET /my/dashboard');
             return;
         } elseif ($this->f3->get('POST.op') == 'verify') {
+            /** @var _OTPParams $params */
             $params = $token->getPayload($this->f3->get('POST.otp_params'));
-            $params['secret'] = base64_decode($params['secret']);
             $this->f3->set('otp_params', $this->f3->get('POST.otp_params'));
 
             if (($this->f3->exists('POST.tk') === false) || (!$token->verify($this->f3->get('POST.tk'), 'otp'))) {
@@ -119,22 +121,22 @@ class OTPAuthSchemeModule extends AuthSchemeModule {
         } else {
             $rand = new Random();
 
+            /** @var _OTPParams $params */
             $params = [
                 'type' => 'totp',
-                'secret' => $rand->bytes(10),
+                'secret' => base64_encode($rand->bytes(10)),
+                'secret_format' => 'base64',
                 'algorithm' => 'sha1',
                 'digits' => 6,
                 'period' => 30,
                 'drift' => 0,
                 'remember' => []
             ];
-            // SecurityToken requires everything to be UTF-8
-            $params_token = $params;
-            $params_token['secret'] = base64_encode($params['secret']);
-            $this->f3->set('otp_params', $token->generate($params_token, SecurityToken::OPTION_BIND_SESSION));
+            
+            $this->f3->set('otp_params', $token->generate($params, SecurityToken::OPTION_BIND_SESSION));
         }
 
-        $secret = new BigNum($params['secret'], 256);
+        $secret = new BigNum(base64_decode($params['secret']), 256);
         $base32 = $secret->val(32);
         assert($base32 != false);
         $code = strtr($base32, '0123456789abcdefghijklmnopqrstuv', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567');
@@ -325,15 +327,25 @@ class OTPAuthSchemeModule extends AuthSchemeModule {
      * @return bool whether the OTP supplied matches the OTP generated based on
      * the specified parameters, within the maximum drift
      */
-    protected function verifyOTP(&$params, $code, $max_drift = 1) {
+    protected function verifyOTP(#[\SensitiveParameter] &$params, $code, $max_drift = 1) {
         $time = time();
 
-        $test_code = $this->totp($params['secret'], $time, $params['period'], $params['drift'], $params['algorithm'], $params['digits']);
+        if (isset($params['secret_format']) && ($params['secret_format'] == 'base64')) {
+            $secret = base64_decode($params['secret']);
+        } else {
+            // Legacy secret format - convert to new format
+            $secret = $params['secret'];
+
+            $params['secret'] = base64_encode($secret);
+            $params['secret_format'] = 'base64';
+        }
+
+        $test_code = $this->totp($secret, $time, $params['period'], $params['drift'], $params['algorithm'], $params['digits']);
         
         if ($test_code == intval($code)) return true;
 
         for ($i = -$max_drift; $i <= $max_drift; $i++) {
-            $test_code = $this->totp($params['secret'], $time, $params['period'], $params['drift'] + $i, $params['algorithm'], $params['digits']);
+            $test_code = $this->totp($secret, $time, $params['period'], $params['drift'] + $i, $params['algorithm'], $params['digits']);
             if ($test_code == intval($code)) {
                 $params['drift'] = $i;
                 return true;
@@ -362,7 +374,7 @@ class OTPAuthSchemeModule extends AuthSchemeModule {
      * @return int the one-time password
      * @link http://tools.ietf.org/html/rfc6238
      */
-    public function totp($secret, $time = NULL, $period = 30, $drift = 0, $algorithm = 'sha1', $digits = 6) {
+    public function totp(#[\SensitiveParameter] $secret, $time = NULL, $period = 30, $drift = 0, $algorithm = 'sha1', $digits = 6) {
         if ($time == NULL) $time = time();
         $counter = floor($time / $period) + $drift;
         $data = pack('NN', 0, $counter);
@@ -385,7 +397,7 @@ class OTPAuthSchemeModule extends AuthSchemeModule {
      * @return int the one-time password
      * @link http://tools.ietf.org/html/rfc4226
      */
-    public function hotp($secret, $data, $algorithm = 'sha1', $digits = 6) {
+    public function hotp(#[\SensitiveParameter] $secret, $data, $algorithm = 'sha1', $digits = 6) {
         // unpack produces a 1-based array, we use array_merge to convert it to 0-based
         $unpacked = unpack('C*', hash_hmac(strtolower($algorithm), $data, $secret, true));
         assert($unpacked != false);
