@@ -210,6 +210,11 @@ class AuthModule extends Module {
                     return;
                 case 'show_identity_form':
                     $form_state['mode'] = AuthManager::MODE_IDENTIFY_USER;
+
+                    // Clean up uid
+                    $form_state->unset('uid');
+                    $this->f3->clear('POST.uid');
+
                     $this->loginForm($params, $form_state);
                     return;
             }
