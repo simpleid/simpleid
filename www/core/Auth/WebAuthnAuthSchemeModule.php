@@ -482,7 +482,7 @@ class WebAuthnAuthSchemeModule extends AuthSchemeModule {
     public function onLogoutEvent(LogoutEvent $event) {
         $tpl = Template::instance();
         $tpl->addAttachment('js', [
-            'inline' => "document.addEventListener('DOMContentLoaded', () => { window.credentials.preventSilentAccess(); });"
+            'inline' => "document.addEventListener('DOMContentLoaded', () => { navigator.credentials.preventSilentAccess(); });"
         ]);
     }
 
