@@ -178,9 +178,13 @@ class ConnectModule extends OAuthProtectedResource implements ProtocolResult {
         $request->setImmediate($request->paramContains('prompt', 'none'));
 
         if ($request->paramContains('prompt', 'login')) {
-            $this->f3->set('message', $this->f3->get('intl.common.reenter_credentials'));
             $request->paramRemove('prompt', 'login');
-            $event->setResult(self::CHECKID_REENTER_CREDENTIALS);
+            if ($auth->isLoggedIn()) {
+                $this->f3->set('message', $this->f3->get('intl.common.reenter_credentials'));
+                $event->setResult(self::CHECKID_REENTER_CREDENTIALS);
+            } else {
+                $event->setResult(self::CHECKID_LOGIN_REQUIRED);
+            }
             return;
         }
 

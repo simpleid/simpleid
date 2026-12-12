@@ -318,7 +318,7 @@ class WebAuthnAuthSchemeModule extends AuthSchemeModule {
     public function onLoginFormBuild(LoginFormBuildEvent $event) {
         $form_state = $event->getFormState();
 
-        if (($form_state['mode'] == AuthManager::MODE_IDENTIFY_USER) || ($form_state['mode'] == AuthManager::MODE_VERIFY)) {
+        if (in_array($form_state['mode'], [AuthManager::MODE_IDENTIFY_USER, AuthManager::MODE_VERIFY, AuthManager::MODE_REENTER_CREDENTIALS])) {
             $additional = [];
             $allow_credentials = [];
             $tpl = Template::instance();
@@ -330,27 +330,39 @@ class WebAuthnAuthSchemeModule extends AuthSchemeModule {
                 $additional = [ 'region' => LoginFormBuildEvent::SECONDARY_REGION, 'title' => $this->f3->get('intl.core.auth_webauthn.login_block_title') ];
 
                 $this->f3->set('webauthn_use', self::USE_PASSKEY);
-            } elseif ($form_state['mode'] == AuthManager::MODE_VERIFY) {
+            } elseif (($form_state['mode'] == AuthManager::MODE_VERIFY) || ($form_state['mode'] == AuthManager::MODE_REENTER_CREDENTIALS)) {
                 $auth = AuthManager::instance();
                 $store = StoreManager::instance();
 
                 /** @var \SimpleID\Models\User $test_user */
                 $test_user = $store->loadUser($form_state['uid']);
                 if (!$test_user->exists('webauthn.credentials')) return;
-                /*if ($test_user['otp']['type'] == 'recovery') return;*/
 
-                // Check whether at least one saved credential has a use of USE_VERIFY
-                $allow_credentials = $this->getSavedCredentials($test_user, self::USE_VERIFY);
+                if ($form_state['mode'] == AuthManager::MODE_VERIFY) {
+                    // If mode is MODE_VERIFY, we only allow credentials with use of USE_VERIFY
+                    $allow_credentials = $this->getSavedCredentials($test_user, self::USE_VERIFY);
+
+                    $uaid = $auth->assignUAID();
+                    if ($test_user->exists('webauthn.remember') && in_array($uaid, $test_user->get('webauthn.remember'))) {
+                        $event->stopPropagation();
+                        return;
+                    }
+
+                    $this->f3->set('otp_recovery_url', 'https://simpleid.org/docs/2/common-problems/#otp');
+                    $block_title = $this->f3->get('intl.core.auth_webauthn.verify_block_title');
+                    $instructions_label = $this->f3->get('intl.core.auth_webauthn.webauthn_instructions_label');
+                } else {
+                    $allow_credentials = $this->getSavedCredentials($test_user);
+                    $block_title = $this->f3->get('intl.core.auth_webauthn.reenter_credentials_block_title');
+                    $instructions_label = $this->f3->get('intl.core.auth_webauthn.webauthn_reenter_credentials_instructions_label');
+                }
+                
                 if (count($allow_credentials) == 0) return;
 
-                $uaid = $auth->assignUAID();
-                if ($test_user->exists('webauthn.remember') && in_array($uaid, $test_user->get('webauthn.remember'))) return;
-
-                $this->f3->set('otp_recovery_url', 'https://simpleid.org/docs/2/common-problems/#otp');
-
-                $additional = [ 'showSubmitButton' => false, 'title' => $this->f3->get('intl.core.auth_webauthn.verify_block_title') ];
+                $additional = [ 'showSubmitButton' => false, 'title' => $block_title ];
 
                 $this->f3->set('webauthn_use', self::USE_VERIFY);
+                $this->f3->set('instructions_label', $instructions_label);
             }
 
             $options = [
@@ -406,7 +418,7 @@ class WebAuthnAuthSchemeModule extends AuthSchemeModule {
 
             $form_state['uid'] = $test_user['uid'];
             $process_submit = true;
-        } elseif (($form_state['mode'] == AuthManager::MODE_VERIFY) && $this->isBlockActive('auth_webauthn')) {
+        } elseif (in_array($form_state['mode'], [AuthManager::MODE_VERIFY, AuthManager::MODE_REENTER_CREDENTIALS]) && $this->isBlockActive('auth_webauthn')) {
             $process_submit = true;
         }
 
@@ -423,7 +435,8 @@ class WebAuthnAuthSchemeModule extends AuthSchemeModule {
                 return;
             }
 
-            if ($this->f3->get('POST.webauthn.remember') == '1') $form_state['webauthn_remember'] = 1;
+            if (($form_state['mode'] == AuthManager::MODE_VERIFY) && $this->f3->exists('POST.webauthn.remember') && ($this->f3->get('POST.webauthn.remember') == '1'))
+                $form_state['webauthn_remember'] = 1;
 
             // Update activity.sign_count, activity.last_time
             $prefix = 'webauthn.credentials.[' . $result['credential_id'] . ']';
@@ -450,7 +463,7 @@ class WebAuthnAuthSchemeModule extends AuthSchemeModule {
         $store = StoreManager::instance();
 
         if ($level >= AuthManager::AUTH_LEVEL_VERIFIED) {
-            $user->set('auth_login_last_active_block.' . AuthManager::MODE_VERIFY, 'auth_webauthn');
+            $user->set('auth_login_last_active_block.' . $form_state['mode'], 'auth_webauthn');
 
             if (isset($form_state['webauthn_remember']) && ($form_state['webauthn_remember'] == 1)) {
                 $uaid = $auth->assignUAID();

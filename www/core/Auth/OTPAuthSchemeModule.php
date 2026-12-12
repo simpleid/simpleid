@@ -201,28 +201,31 @@ class OTPAuthSchemeModule extends AuthSchemeModule {
     public function onLoginFormBuild(LoginFormBuildEvent $event) {
         $form_state = $event->getFormState();
 
-        if ($form_state['mode'] == AuthManager::MODE_VERIFY) {
+        if (in_array($form_state['mode'], [ AuthManager::MODE_VERIFY, AuthManager::MODE_REENTER_CREDENTIALS ])) {
             $auth = AuthManager::instance();
             $store = StoreManager::instance();
 
             /** @var \SimpleID\Models\User $test_user */
             $test_user = $store->loadUser($form_state['uid']);
             if (!isset($test_user['otp'])) return;
-            if ($test_user->exists('otp.recovery') && $test_user->get('otp.recovery')) {
-                $event->stopPropagation();
-                return;
-            }
 
-            $uaid = $auth->assignUAID();
-            if (in_array($uaid, $test_user['otp']['remember'])) {
-                $event->stopPropagation();
-                return;
+            if ($form_state['mode'] == AuthManager::MODE_VERIFY) {
+                if ($test_user->exists('otp.recovery') && $test_user->get('otp.recovery')) {
+                    $event->stopPropagation();
+                    return;
+                }
+
+                $uaid = $auth->assignUAID();
+                if (in_array($uaid, $test_user['otp']['remember'])) {
+                    $event->stopPropagation();
+                    return;
+                }
+
+                $this->f3->set('otp_recovery_url', 'https://simpleid.org/docs/2/common-problems/#otp');
+                $this->f3->set('otp_remember', true);
             }
 
             $tpl = Template::instance();
-
-            // Note this is called from user_login(), so $_POST is always filled
-            $this->f3->set('otp_recovery_url', 'https://simpleid.org/docs/2/common-problems/#otp');
 
             $event->addBlock('auth_otp', $tpl->render('auth_otp.html', false), 0, ['title' => $this->f3->get('intl.core.auth_otp.verify_block_title')]);
         }
@@ -235,7 +238,7 @@ class OTPAuthSchemeModule extends AuthSchemeModule {
     public function onLoginFormValidate(FormSubmitEvent $event) {
         $form_state = $event->getFormState();
 
-        if (($form_state['mode'] == AuthManager::MODE_VERIFY) && $this->isBlockActive('auth_otp')) {
+        if (in_array($form_state['mode'], [ AuthManager::MODE_VERIFY, AuthManager::MODE_REENTER_CREDENTIALS ]) && $this->isBlockActive('auth_otp')) {
             if ($this->f3->exists('POST.otp.otp') === false) {
                 $event->addMessage($this->f3->get('intl.core.auth_otp.missing_otp'));
                 $event->setInvalid();
@@ -250,7 +253,7 @@ class OTPAuthSchemeModule extends AuthSchemeModule {
     public function onLoginFormSubmit(LoginFormSubmitEvent $event) {
         $form_state = $event->getFormState();
 
-        if (($form_state['mode'] == AuthManager::MODE_VERIFY) && $this->isBlockActive('auth_otp')) {
+        if (in_array($form_state['mode'], [ AuthManager::MODE_VERIFY, AuthManager::MODE_REENTER_CREDENTIALS ]) && $this->isBlockActive('auth_otp')) {
             $store = StoreManager::instance();
 
             $uid = $form_state['uid'];
@@ -264,7 +267,8 @@ class OTPAuthSchemeModule extends AuthSchemeModule {
                 return;
             }
 
-            if ($this->f3->get('POST.otp.remember') == '1') $form_state['otp_remember'] = 1;
+            if (($form_state['mode'] == AuthManager::MODE_VERIFY) && $this->f3->exists('POST.otp.remember') && ($this->f3->get('POST.otp.remember') == '1'))
+                $form_state['otp_remember'] = 1;
 
             $test_user['otp'] = $params;
             $store->saveUser($test_user); // Save the drift
@@ -288,7 +292,7 @@ class OTPAuthSchemeModule extends AuthSchemeModule {
         $store = StoreManager::instance();
 
         if ($level >= AuthManager::AUTH_LEVEL_VERIFIED) {
-            $user->set('auth_login_last_active_block.' . AuthManager::MODE_VERIFY, 'auth_otp');
+            $user->set('auth_login_last_active_block.' . $form_state['mode'], 'auth_otp');
 
             if (isset($form_state['otp_remember']) && ($form_state['otp_remember'] == 1)) {
                 $uaid = $auth->assignUAID();
