@@ -61,9 +61,9 @@
 
 <check if="{{ @webauthn_use == 'verify' }}">
     <div class="narrative">
-        <p>{{ @intl.core.auth_webauthn.webauthn_instructions_label }}</p>
+        <p>{{ @instructions_label }}</p>
 
-        <p>{{ @intl.core.auth_webauthn.webauthn_recovery_label, @otp_recovery_url | format, raw }}</p>
+        <check if="@@otp_recovery_url"><p>{{ @intl.core.auth_webauthn.webauthn_recovery_label, @otp_recovery_url | format, raw }}</p></check>
     </div>
 </check>
 
