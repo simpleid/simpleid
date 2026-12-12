@@ -411,7 +411,6 @@ class AuthModule extends Module {
 
         // 4. Build the buttons and security messaging
         switch ($form_state['mode']) {
-            case AuthManager::MODE_REENTER_CREDENTIALS:
             case AuthManager::MODE_CREDENTIALS:
             case AuthManager::MODE_IDENTIFY_USER:
                 $this->f3->set('submit_button', $this->f3->get('intl.common.login'));
@@ -419,6 +418,8 @@ class AuthModule extends Module {
                 break;
             case AuthManager::MODE_VERIFY:
                 if (count($forms['default']) == 0) return; // Nothing to verify
+                // Fall through
+            case AuthManager::MODE_REENTER_CREDENTIALS:
                 $this->f3->set('submit_button', $this->f3->get('intl.common.verify'));
                 $this->f3->set('title', $this->f3->get('intl.common.verify'));
         }
