@@ -79,8 +79,7 @@
                         <span x-text="window.simpleid.intl.last_time_label"></span> <span x-text="app.last_time"></span> 
                         <span x-show="app.consents.length > 0"> | <button class="is-badge" @click.prevent="app.openDetails = !app.openDetails">...</button></span>
                     </div>
-                    {*<a href="#" class="get-app-details" @click.prevent="app.openDetails = !app.openDetails"></a>*}
-                    <div class="table-list-item--body table-list-item--details" x-show="app.openDetails">
+                    <div class="table-list-item--body table-list-item--details" x-show="app.openDetails" x-collapse>
                         <ul>
                             <li x-show="app.consents.length > 0"><span x-text="window.simpleid.intl.consents_label"></span>
                                 <ul class="apps-list--consents">
