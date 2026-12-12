@@ -463,7 +463,7 @@ class WebAuthnAuthSchemeModule extends AuthSchemeModule {
         $store = StoreManager::instance();
 
         if ($level >= AuthManager::AUTH_LEVEL_VERIFIED) {
-            $user->set('auth_login_last_active_block.' . AuthManager::MODE_VERIFY, 'auth_webauthn');
+            $user->set('auth_login_last_active_block.' . $form_state['mode'], 'auth_webauthn');
 
             if (isset($form_state['webauthn_remember']) && ($form_state['webauthn_remember'] == 1)) {
                 $uaid = $auth->assignUAID();

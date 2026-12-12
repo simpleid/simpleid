@@ -292,7 +292,7 @@ class OTPAuthSchemeModule extends AuthSchemeModule {
         $store = StoreManager::instance();
 
         if ($level >= AuthManager::AUTH_LEVEL_VERIFIED) {
-            $user->set('auth_login_last_active_block.' . AuthManager::MODE_VERIFY, 'auth_otp');
+            $user->set('auth_login_last_active_block.' . $form_state['mode'], 'auth_otp');
 
             if (isset($form_state['otp_remember']) && ($form_state['otp_remember'] == 1)) {
                 $uaid = $auth->assignUAID();

@@ -145,10 +145,16 @@ class PasswordAuthSchemeModule extends AuthSchemeModule {
     public function onLoginEvent(LoginEvent $event) {
         $user = $event->getUser();
         $level = $event->getAuthLevel();
+        $form_state = $event->getFormState();
         $store = StoreManager::instance();
 
         if ($level >= AuthManager::AUTH_LEVEL_CREDENTIALS) {
-            $user->set('auth_login_last_active_block.' . AuthManager::MODE_CREDENTIALS, 'auth_password');
+            if ($form_state['mode'] == AuthManager::MODE_REENTER_CREDENTIALS) {
+                $mode = $form_state['mode'];
+            } else {
+                $mode = AuthManager::MODE_CREDENTIALS;
+            }
+            $user->set('auth_login_last_active_block.' . $mode, 'auth_password');
             $store->saveUser($user);
         }
     }
