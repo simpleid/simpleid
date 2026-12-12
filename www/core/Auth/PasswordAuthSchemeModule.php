@@ -74,6 +74,8 @@ class PasswordAuthSchemeModule extends AuthSchemeModule {
         if ($form_state['mode'] == AuthManager::MODE_IDENTIFY_USER) {
             $event->showUIDBlock();
             $additional['region'] = LoginFormBuildEvent::PASSWORD_REGION;
+        } elseif ($form_state['mode'] == AuthManager::MODE_REENTER_CREDENTIALS) {
+            $additional['title'] = $this->f3->get('intl.core.auth_password.reenter_credentials_block_title');
         }
 
         if (in_array($form_state['mode'], [ AuthManager::MODE_IDENTIFY_USER, AuthManager::MODE_CREDENTIALS, AuthManager::MODE_REENTER_CREDENTIALS ])) {
