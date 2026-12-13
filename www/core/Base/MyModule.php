@@ -307,6 +307,11 @@ class MyModule extends Module {
             $debug_vars = [];
 
             if (class_exists('Tracy\\Dumper')) {
+                ob_start();
+                \Tracy\Dumper::renderAssets();
+                $assets = ob_get_clean();
+                if ($assets) $event->addAttachment(AttachmentManagerInterface::FOOTER_ATTACHMENT, [ 'inline' => $assets ]);
+
                 $debug_vars['auth'] = \Tracy\Dumper::toHtml($auth->dump(), [\Tracy\Dumper::DEPTH => 5]);
                 $debug_vars['user'] = \Tracy\Dumper::toHtml($user->dump(), [\Tracy\Dumper::DEPTH => 5]);
             } else {
