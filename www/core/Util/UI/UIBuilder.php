@@ -44,7 +44,10 @@ class UIBuilder implements UIBuilderInterface {
      * {@inheritdoc}
      */
     public function addBlock(string $id, string $content, int $weight = 0, array $additional = []): UIBuilder {
-        $block = [ 'id' => $id, 'content' => $content, 'weight' => $weight, 'additional' => $additional ];
+        if (count(array_intersect(array_keys($additional), ['id', 'content', 'weight'])) > 0) {
+            throw new \InvalidArgumentException('Additional properties cannot contain id, content, weight keys');
+        }
+        $block = [ 'id' => $id, 'content' => $content, 'weight' => $weight ];
         $block = array_merge($block, $additional);
 
         $this->blocks[] = [

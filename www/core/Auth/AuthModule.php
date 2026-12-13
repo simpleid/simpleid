@@ -381,7 +381,7 @@ class AuthModule extends Module {
         $switchable = false;
         foreach ($forms as $region => $blocks) {
             foreach ($blocks as $block) {
-                $block_additional_data[$block['id']] = $block['additional'];
+                $block_additional_data[$block['id']] = array_diff_key($block, array_flip(['id', 'content']));;
             }
         }
         if (!isset($forms['default']) || count($forms['default']) == 0) {
