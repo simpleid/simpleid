@@ -167,7 +167,10 @@ class RecoveryCodeAuthSchemeModule extends AuthSchemeModule {
 
             $tpl = Template::instance();
 
-            $event->addBlock('auth_recovery', $tpl->render('auth_recovery.html', false), 10, ['title' => $this->f3->get('intl.core.auth_recovery.verify_block_title')]);
+            $event->addBlock('auth_recovery', $tpl->render('auth_recovery.html', false), 10, [
+                'title' => $this->f3->get('intl.core.auth_recovery.verify_block_title'),
+                'include_in_count' => false
+            ]);
         }
     }
 

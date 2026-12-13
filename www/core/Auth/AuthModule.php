@@ -269,7 +269,7 @@ class AuthModule extends Module {
             $dispatcher->dispatch($event);
             $blocks = $event->getBlocksGroupedByRegion();
             if (!$event->isPropagationStopped()
-                && isset($blocks[LoginFormBuildEvent::DEFAULT_REGION]) && (count($blocks[LoginFormBuildEvent::DEFAULT_REGION]) > 0)) {
+                && isset($blocks[LoginFormBuildEvent::DEFAULT_REGION]) && ($this->countBlocks($blocks[LoginFormBuildEvent::DEFAULT_REGION]) > 0)) {
                 $form_state['verify_forms'] = $blocks;
                 $this->loginForm($params, $form_state);
                 return;
@@ -384,14 +384,14 @@ class AuthModule extends Module {
                 $block_additional_data[$block['id']] = array_diff_key($block, array_flip(['id', 'content']));;
             }
         }
-        if (!isset($forms['default']) || count($forms['default']) == 0) {
+        if (!isset($forms[LoginFormBuildEvent::DEFAULT_REGION]) || $this->countBlocks($forms[LoginFormBuildEvent::DEFAULT_REGION]) == 0) {
             $active_block_id = null;
         } else {
-            $active_block_id = $forms['default'][0]['id'];
-            $switchable = (($form_state['mode'] != AuthManager::MODE_IDENTIFY_USER) && count($forms['default']) > 1);
+            $active_block_id = $forms[LoginFormBuildEvent::DEFAULT_REGION][0]['id'];
+            $switchable = (($form_state['mode'] != AuthManager::MODE_IDENTIFY_USER) && $this->countBlocks($forms[LoginFormBuildEvent::DEFAULT_REGION]) > 1);
 
             if ($switchable) {
-                $block_ids = $matrix->pick($forms['default'], 'id');
+                $block_ids = $matrix->pick($forms[LoginFormBuildEvent::DEFAULT_REGION], 'id');
                 
                 if ($this->f3->exists('POST.active_block') && in_array($this->f3->get('POST.active_block'), $block_ids)) {
                     $active_block_id = $this->f3->get('POST.active_block');
@@ -408,7 +408,7 @@ class AuthModule extends Module {
             }
         }
         $this->f3->set('switchable', $switchable);
-        if ((isset($forms['secondary']) && (count($forms['secondary']) > 0)) || $switchable) {
+        if ((isset($forms[LoginFormBuildEvent::SECONDARY_REGION]) && ($this->countBlocks($forms[LoginFormBuildEvent::SECONDARY_REGION]) > 0)) || $switchable) {
             $this->f3->set('show_divider', true);
         }
 
@@ -422,7 +422,7 @@ class AuthModule extends Module {
                 $this->f3->set('title', $this->f3->get('intl.common.login'));
                 break;
             case AuthManager::MODE_VERIFY:
-                if (count($forms['default']) == 0) return; // Nothing to verify
+                if ($this->countBlocks($forms[LoginFormBuildEvent::DEFAULT_REGION]) == 0) return; // Nothing to verify
                 // Fall through
             case AuthManager::MODE_REENTER_CREDENTIALS:
                 $this->f3->set('submit_button', $this->f3->get('intl.common.verify'));
@@ -469,6 +469,20 @@ class AuthModule extends Module {
             $this->f3->set('allow_change_uid', ($form_state['mode'] != AuthManager::MODE_REENTER_CREDENTIALS));
             $event->showUIDBlock();
         }
+    }
+
+    /**
+     * Returns the number of blocks in the specified array, ignore those
+     * blocks with the additional property `include_in_count` set to false
+     * 
+     * @param array<array<mixed>> $blocks an array of blocks
+     * @return int the number of blocks
+     */
+    protected function countBlocks(array $blocks): int {
+        return count(array_filter($blocks, function($block): bool {
+            if (!isset($block['include_in_count'])) return true;
+            return $block['include_in_count'];
+        }));
     }
 }
 
