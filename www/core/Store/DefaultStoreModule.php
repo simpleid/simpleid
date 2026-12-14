@@ -246,7 +246,7 @@ class DefaultStoreModule extends StoreModule {
                 throw new \RuntimeException('Cannot read client file ' . $client_file . ' :' . $e->getMessage());
             }
 
-            if ($data != null) $client->loadData($data);
+            if ($data != null) $client->loadData($data, true);
         }
 
         $client->cid = $cid;
