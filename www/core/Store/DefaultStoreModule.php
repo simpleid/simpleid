@@ -193,7 +193,7 @@ class DefaultStoreModule extends StoreModule {
             throw new \RuntimeException('Cannot read user file ' . $identity_file . ': ' . $e->getMessage());
         }
             
-        return new User($data);
+        return new User($data, true);
     }
 
 
