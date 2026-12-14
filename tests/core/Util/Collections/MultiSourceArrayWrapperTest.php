@@ -132,14 +132,30 @@ class MultiSourceArrayWrapperTest extends TestCase {
         $this->assertEquals('new', $wrapper->get('b.be'));
     }
 
-    function testGuardLoadDataReadOnly() {
+    function testGuardLoadDataReadOnlyLeaf() {
+        $wrapper = $this->getTestWrapper();
+
+        # b.bc has read-only children. Should not replace with scalar
+        $this->expectException(ReadOnlyException::class);
+        $wrapper->loadData(['b' => ['bc' => 'invalid']], false, true);
+    }
+
+    function testGuardLoadDataReadOnlyLeafEmptyArray() {
+        $wrapper = $this->getTestWrapper();
+
+        # b.bc has read-only children. Should not replace with empty array
+        $this->expectException(ReadOnlyException::class);
+        $wrapper->loadData(['b' => ['bc' => []]], false, true);
+    }
+
+    function testLoadDataReadOnly() {
         $wrapper = $this->getTestWrapper();
 
         $wrapper->loadData(['e' => 'E'], true);
         $this->assertTrue($wrapper->isReadOnly('e'));
     }
 
-    function testGuardLoadDataWrapper() {
+    function testLoadDataWrapper() {
         $wrapper = new MultiSourceArrayWrapper(['b' => ['bf' => 'BF'], 'e' => 'E']);
         $wrapper->loadData($this->getTestWrapper());
 
@@ -147,6 +163,8 @@ class MultiSourceArrayWrapperTest extends TestCase {
         $this->assertTrue($wrapper->isReadOnly('a'));
         $this->assertTrue($wrapper->isReadOnly('b.ba'));
     }
+
+
 }
 
 ?>

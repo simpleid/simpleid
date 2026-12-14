@@ -148,8 +148,14 @@ class MultiSourceArrayWrapper extends ArrayWrapper {
             $key_segment = (strpos($key, '.') === false) ? $key : "[$key]";
             $key_path = ($path === '') ? (string) $key_segment : $path . '.' . $key_segment;
 
-            // 1. Existing read-only data prevails over the incoming data
-            if (array_key_exists($key, $container) && (($readonly[$key] ?? null) === true)) {
+            // 1. Existing read-only data prevails over the incoming data.  This also
+            //    blocks replacing a subtree that contains read-only leaves with a
+            //    scalar or a list (including an empty array).
+            $existing_read_only = $readonly[$key] ?? null;
+            if (array_key_exists($key, $container) && (
+                ($existing_read_only === true) ||
+                (is_array($existing_read_only) && (!is_array($value) || array_is_list($value)) && $this->hasReadOnlyKeys($existing_read_only))
+            )) {
                 if ($throw_on_readonly) {
                     throw new ReadOnlyException($key_path . ' is a read-only property');
                 }
@@ -182,6 +188,21 @@ class MultiSourceArrayWrapper extends ArrayWrapper {
                 $key_path
             );
         }
+    }
+
+    /**
+     * Determines whether a read-only map (or a subtree of one) contains any
+     * read-only leaves.
+     *
+     * @param array<mixed> $readonly the read-only map to test
+     * @return bool true if at least one leaf is read-only
+     */
+    protected function hasReadOnlyKeys(array $readonly): bool {
+        foreach ($readonly as $value) {
+            if ($value === true) return true;
+            if (is_array($value) && $this->hasReadOnlyKeys($value)) return true;
+        }
+        return false;
     }
 
     /**
