@@ -213,9 +213,11 @@ class MultiSourceArrayWrapper extends ArrayWrapper {
      * @deprecated 2.0 This should not be used where possible
      */
     public function __set(string $name, mixed $value): void {
-        if (array_key_exists($name, $this->readonly) && $this->readonly[$name]) {
-            throw new ReadOnlyException($name . ' is a read-only property');
-        }
+        /* Because this is only used by Fat-Free Framework for escaping the contents
+         * of the hive (when an object of this class is set as a hive variable),
+         * we do not need to guard for read-only properties, as this instance will
+         * be discarded once escaping is complete.
+         */
         parent::__set($name, $value);
     }
 
