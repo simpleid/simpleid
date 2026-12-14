@@ -256,7 +256,11 @@ class StoreManager extends Prefab {
         // through the user_cfg files (if they exist)
         $result = $this->find('user', $criteria, $value);
 
-        if (($result == null) && ($this->getStore('user:write', false) == null)) {
+        if ($result != null) {
+            $uid = $result->getStoreID();
+            $result = $this->loadUser($uid);
+        } else if ($this->getStore('user:write', false) == null) {
+            // There may be dynamically created users
             $store = $this->getStore('user_cfg:read');
             $id = $store->find('user_cfg', $criteria, $value);
             if ($id != null) $result = $this->loadUser($id);
