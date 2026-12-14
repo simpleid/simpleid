@@ -36,7 +36,7 @@ use \ArrayIterator;
  */
 interface DotNotationInterface {
     /**
-     * Retrieve contents of the array based on a FatFree-like path
+     * Retrieve the contents of the array based on a FatFree-like path
      * expression
      *
      * @param string $path the path
@@ -98,22 +98,5 @@ interface DotNotationInterface {
      * @throws \InvalidArgumentException if $path is empty
      */
     public function unset(string $path);
-
-    /**
-     * Retrieve contents of the array based on a FatFree-like path
-     * expression, as a reference.
-     *
-     * If $add is set to true, adds non-existent keys,
-     * array elements, and object properties
-     * 
-     * If the path cannot be traversed (for example `a.b.c` but `a.b` is not
-     * an array), this function returns null.
-     *
-     * @param string $path the path
-     * @param bool $add adds non-existent keys, array elements, and object properties
-     * @return mixed the contents of the array matching the path
-     * @throws \InvalidArgumentException if $path is empty
-     */
-    public function &ref(string $path, bool $add = TRUE);
 }
 ?>

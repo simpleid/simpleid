@@ -28,6 +28,7 @@ use SimpleID\ModuleManager;
 use SimpleID\Crypt\OpaqueIdentifier;
 use SimpleID\Store\Storable;
 use SimpleID\Util\Collections\ArrayWrapper;
+use SimpleID\Util\Collections\MultiSourceArrayWrapper;
 use SimpleID\Util\Dumpable;
 use SimpleID\Util\Events\BaseDataCollectionEvent;
 use SimpleID\Base\UserModule;
@@ -35,7 +36,7 @@ use SimpleID\Base\UserModule;
 /**
  * Represents a SimpleID user
  */
-class User extends ArrayWrapper implements Serializable, Storable {
+class User extends MultiSourceArrayWrapper implements Serializable, Storable {
 
     const ACTIVITY_LOG_SIZE = 10;
 
@@ -50,9 +51,10 @@ class User extends ArrayWrapper implements Serializable, Storable {
 
     /**
      * @param array<string, mixed> $data
+     * @param bool $readonly whether to mark the data is readonly
      */
-    public function __construct($data = [ 'openid' => [] ]) {
-        parent::__construct($data);
+    public function __construct($data = [ 'openid' => [] ], bool $readonly = false) {
+        parent::__construct($data, $readonly);
     }
 
     /**
@@ -146,14 +148,14 @@ class User extends ArrayWrapper implements Serializable, Storable {
     }
 
     /**
-     * Overrides {@link ArrayWrapper::loadData()} to copy over the activity
+     * Overrides {@link MultiSourceArrayWrapper::loadData()} to copy over the activity
      * log and client preferences
      *
      * @param array<mixed>|ArrayWrapper $data the data
      * @return void
      */
-    public function loadData($data) {
-        parent::loadData($data);
+    public function loadData($data, bool $readonly = false, bool $throw_on_readonly = false) {
+        parent::loadData($data, $readonly, $throw_on_readonly);
         if ($data instanceof User) {
             $this->activities = $data->activities;
             $this->clients = $data->clients;
