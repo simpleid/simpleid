@@ -83,7 +83,7 @@ class MultiSourceArrayWrapper extends ArrayWrapper {
                 $keys[] = $it->getSubIterator($depth)->key();
             }
 
-            $keys = array_map(function($x) { return (strpos('.', $x) === false) ? $x : "[$x]"; }, $keys);            
+            $keys = array_map(function($x) { return (strpos($x, '.') === false) ? $x : "[$x]"; }, $keys);            
             if ($readonly) $result[] = implode('.', $keys);
         }
 
@@ -145,7 +145,7 @@ class MultiSourceArrayWrapper extends ArrayWrapper {
      */
     protected function mergeData(array &$container, array &$readonly, array $data, array $readonly_array, bool $throw_on_readonly, string $path = '') {
         foreach ($data as $key => $value) {
-            $key_segment = (strpos('.', $key) === false) ? $key : "[$key]";
+            $key_segment = (strpos($key, '.') === false) ? $key : "[$key]";
             $key_path = ($path === '') ? (string) $key_segment : $path . '.' . $key_segment;
 
             // 1. Existing read-only data prevails over the incoming data
@@ -277,7 +277,7 @@ class MultiSourceArrayWrapper extends ArrayWrapper {
      *
      * @throws \BadMethodCallException always
      */
-    public function &ref(string $path, bool $add = TRUE): void {
+    public function &ref(string $path, bool $add = TRUE) {
         throw new BadMethodCallException('ref() not allowed');
     }
 
