@@ -207,11 +207,14 @@ class User extends MultiSourceArrayWrapper implements Serializable, Storable {
     /**
      * @param string|false|null $secret_paths_mask if a string, the string
      * to mask secret paths, or if false, remove secret paths completely
+     * @param bool $include_read_only whether to include read-only keys
+     * in the returned array
      * @return array<string, mixed>
      */
-    private function toSecureArray($secret_paths_mask = false) {
+    private function toSecureArray($secret_paths_mask = false, bool $include_read_only = true) {
         $event = new BaseDataCollectionEvent('user_secret_data_paths');
-        $copy = new ArrayWrapper($this->container);
+
+        $copy = new ArrayWrapper($this->toArray($include_read_only));
         \Events::instance()->dispatch($event);
         $secret_paths = $event->getResults();
         if ($secret_paths == null) $secret_paths = [];
@@ -244,7 +247,9 @@ class User extends MultiSourceArrayWrapper implements Serializable, Storable {
         $result = [];
         foreach (get_object_vars($this) as $var => $value) {
             if ($var == 'container') {
-                $result['container'] = $this->toSecureArray(null);
+                $result['container'] = $this->toSecureArray(null, false);
+            } elseif ($var == 'readonly') {
+                continue;
             } else {
                 $result[$var] = $value;
             }

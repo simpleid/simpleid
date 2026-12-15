@@ -126,8 +126,11 @@ class MultiSourceArrayWrapper extends ArrayWrapper {
      * For each key in `$data`:
      *
      * 1. If the key already exists in `$container` and is marked as read-only in
-     *    `$readonly`, then the existing data prevails.  If `$throw_on_readonly` is
-     *    true, a {@link ReadOnlyException} is thrown; otherwise the key is ignored.
+     *    `$readonly`, then the existing data prevails.  This also applies where the
+     *    existing value is a subtree containing read-only leaves and the incoming
+     *    value would replace that subtree wholesale (a scalar, or a list including an
+     *    empty array).  If `$throw_on_readonly` is true, a {@link ReadOnlyException}
+     *    is thrown; otherwise the key is ignored.
      * 2. If the value is a scalar or a list, it replaces the value in `$container`,
      *    and its read-only flag is set from `$readonly_array`.
      * 3. Otherwise (the value is an associative array), the merge is applied
@@ -203,6 +206,52 @@ class MultiSourceArrayWrapper extends ArrayWrapper {
             if (is_array($value) && $this->hasReadOnlyKeys($value)) return true;
         }
         return false;
+    }
+
+
+    /**
+     * Returns this object as an array.
+     *
+     * @param bool $include_read_only whether to include read-only keys
+     * in the returned array
+     * @return array<mixed>
+     */
+    public function toArray(bool $include_read_only = true) {
+        if ($include_read_only) return parent::toArray();
+
+        return $this->filterReadOnly($this->container, $this->readonly);
+    }
+
+    /**
+     * Recursively filters out read-only keys from a container.
+     *
+     * A key is filtered out if its corresponding entry in the read-only map is
+     * `true`, or if it is a nested array containing read-only keys.
+     *
+     * @param array<mixed> $container the container to filter
+     * @param array<mixed> $readonly the read-only map corresponding to `$container`
+     * @return array<mixed> the filtered container
+     */
+    protected function filterReadOnly(array $container, array $readonly): array {
+        $result = [];
+
+        foreach ($container as $key => $value) {
+            $read_only = $readonly[$key] ?? false;
+
+            // Read-only leaf: omit the key entirely
+            if ($read_only === true) continue;
+
+            // Recurse into associative arrays that carry a read-only map
+            if (is_array($read_only) && is_array($value) && !array_is_list($value)) {
+                $recurse_result = $this->filterReadOnly($value, $read_only);
+                if (count($recurse_result) > 0) $result[$key] = $recurse_result;
+                continue;
+            }
+
+            $result[$key] = $value;
+        }
+
+        return $result;
     }
 
     /**
