@@ -25,7 +25,7 @@ namespace SimpleID\Store;
 use Symfony\Component\Yaml\Yaml;
 use SimpleID\Models\User;
 use SimpleID\Models\Client;
-use SimpleID\Util\ArrayWrapper;
+use SimpleID\Util\Collections\ArrayWrapper;
 
 /**
  * A data store module that uses the file system for all of
@@ -193,7 +193,7 @@ class DefaultStoreModule extends StoreModule {
             throw new \RuntimeException('Cannot read user file ' . $identity_file . ': ' . $e->getMessage());
         }
             
-        return new User($data);
+        return new User($data, true);
     }
 
 
@@ -246,7 +246,7 @@ class DefaultStoreModule extends StoreModule {
                 throw new \RuntimeException('Cannot read client file ' . $client_file . ' :' . $e->getMessage());
             }
 
-            if ($data != null) $client->loadData($data);
+            if ($data != null) $client->loadData($data, true);
         }
 
         $client->cid = $cid;

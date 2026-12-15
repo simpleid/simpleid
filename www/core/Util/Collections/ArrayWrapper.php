@@ -20,7 +20,7 @@
  * 
  */
 
-namespace SimpleID\Util;
+namespace SimpleID\Util\Collections;
 
 use \InvalidArgumentException;
 use \ArrayAccess;
@@ -78,7 +78,9 @@ use \ArrayIterator;
  * @implements ArrayAccess<string, mixed>
  * @implements IteratorAggregate<string, mixed>
  */
-class ArrayWrapper implements ArrayAccess, Countable, IteratorAggregate {
+class ArrayWrapper implements DotNotationInterface, ArrayAccess, Countable, IteratorAggregate {
+    protected const OBJECT_SEP = '->';
+
     /** @var array<mixed> the underlying array */
     protected $container = [];
 
@@ -99,7 +101,7 @@ class ArrayWrapper implements ArrayAccess, Countable, IteratorAggregate {
      * @param array<mixed>|ArrayWrapper $data the data
      * @return void
      */
-    public function loadData($data) {
+    public function loadData(array|ArrayWrapper $data) {
         if ($data instanceof ArrayWrapper) {
             $this->container = array_replace_recursive($this->container, $data->container);
         } elseif (is_array($data)) {
@@ -194,80 +196,41 @@ class ArrayWrapper implements ArrayAccess, Countable, IteratorAggregate {
     }
 
     /**
-     * Retrieve contents of the container based on a FatFree-like path
-     * expression
-     *
-     * @param string $path the path
-     * @return mixed the contents of the container matching the path
-     * @throws \InvalidArgumentException if $path is empty
+     * {@inheritdoc}
      */
     public function get(string $path) {
-        $value = $this->ref($path);
+        $value = $this->refLimit($path);
         return $value;
     }
 
     /**
-     * Determines whether a FatFree-like path
-     * expression can be resolved
-     *
-     * @param string $path the path
-     * @return bool true if the path can be resolved
-     * @throws \InvalidArgumentException if $path is empty
+     * {@inheritdoc}
      */
     public function exists(string $path) {
-        $value = $this->ref($path, false);
+        $value = $this->refLimit($path, false);
         return isset($value);
     }
 
     /**
-     * Sets the value of the element specified by a FatFree-like path
-     * expression.
-     * 
-     * Note that this function will overwrite intermediate parts
-     * of the path with array declarations.  For example, the following
-     * code:
-     * 
-     * <code>
-     * $wrapper->set('a', 'foo');
-     * $wrapper->set('a.b', 'bar');
-     * </code>
-     * 
-     * Will result in `foo` being overwritten.
-     *
-     * @param string $path the path
-     * @param mixed $value the value to set
-     * @return void
-     * @throws \InvalidArgumentException if $path is empty
+     * {@inheritdoc}
      */
     public function set(string $path, $value) {
-        $ref = &$this->ref($path);
+        $ref = &$this->refLimit($path);
         $ref = $value;
     }
 
     /**
-     * Appends a value to an array element specified by a FatFree-like path
-     * expression.
-     *
-     * @param string $path the path to the array
-     * @param mixed $value the value to append
-     * @return void
-     * @throws \InvalidArgumentException if $path is empty or does not point
-     * to an array
+     * {@inheritdoc}
      */
     public function append(string $path, $value) {
-        $ref = &$this->ref($path);
+        $ref = &$this->refLimit($path);
         if (is_null($ref)) $ref = [];
         if (!is_array($ref)) throw new \InvalidArgumentException('Not an array: ' . $path);
         $ref[] = $value;
     }
 
     /**
-     * Removes the element specified by a FatFree-like path
-     * expression
-     *
-     * @param string $path the path
-     * @return void
-     * @throws \InvalidArgumentException if $path is empty
+     * {@inheritdoc}
      */
     public function unset(string $path) {
         if (!$this->exists($path)) return;
@@ -280,7 +243,7 @@ class ArrayWrapper implements ArrayAccess, Countable, IteratorAggregate {
         }
 
         $key = array_pop($parts);
-        if (array_pop($parts) == '->') {
+        if (array_pop($parts) == self::OBJECT_SEP) {
             $ref = &$this->refLimit($path, true, 2);
             unset($ref->$key);
         } else {
@@ -342,7 +305,7 @@ class ArrayWrapper implements ArrayAccess, Countable, IteratorAggregate {
         $in_object = FALSE;
 
         foreach ($parts as $part) {
-            if ($part == '->') {
+            if ($part == self::OBJECT_SEP) {
                 $in_object = TRUE;
             } elseif ($in_object) {
                 $in_object = FALSE;
@@ -373,7 +336,7 @@ class ArrayWrapper implements ArrayAccess, Countable, IteratorAggregate {
      * @return array<string>
      */
     protected function splitPath(string $path) {
-        $split = preg_split('/\[\h*[\'"]?(.+?)[\'"]?\h*\]|(->)|\./', $path, -1, PREG_SPLIT_NO_EMPTY | PREG_SPLIT_DELIM_CAPTURE);
+        $split = preg_split('/\[\h*[\'"]?(.+?)[\'"]?\h*\]|(' . self::OBJECT_SEP . ')|\./', $path, -1, PREG_SPLIT_NO_EMPTY | PREG_SPLIT_DELIM_CAPTURE);
         if ($split === false) {
             return [ $path ];
         } else {

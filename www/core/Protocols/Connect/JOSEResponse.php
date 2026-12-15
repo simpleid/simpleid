@@ -24,7 +24,7 @@ namespace SimpleID\Protocols\Connect;
 
 use \Base;
 use SimpleID\Crypt\Random;
-use SimpleID\Util\ArrayWrapper;
+use SimpleID\Util\Collections\ArrayWrapper;
 use SimpleJWT\JWT;
 use SimpleJWT\JWE;
 use SimpleJWT\Crypt\AlgorithmFactory;

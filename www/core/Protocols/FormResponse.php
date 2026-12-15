@@ -22,7 +22,7 @@
 namespace SimpleID\Protocols;
 
 use \Base;
-use SimpleID\Util\ArrayWrapper;
+use SimpleID\Util\Collections\ArrayWrapper;
 use SimpleID\Util\UI\Template;
 
 /**

@@ -1,6 +1,6 @@
 <?php
 
-namespace SimpleID\Util;
+namespace SimpleID\Util\Collections;
 
 use PHPUnit\Framework\TestCase;
 

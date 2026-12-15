@@ -22,7 +22,7 @@
 
 namespace SimpleID\Models;
 
-use SimpleID\Util\ArrayWrapper;
+use SimpleID\Util\Collections\MultiSourceArrayWrapper;
 use SimpleID\Store\Storable;
 
 /**
@@ -33,7 +33,7 @@ use SimpleID\Store\Storable;
  * Different protocols may call clients different names.  For example,
  * clients are known as *relying parties* in OpenID 2.
  */
-class Client extends ArrayWrapper implements Storable {
+class Client extends MultiSourceArrayWrapper implements Storable {
     /** @var string */
     public $cid;
 
@@ -42,9 +42,10 @@ class Client extends ArrayWrapper implements Storable {
 
     /**
      * @param array<string, mixed> $data
+     * @param bool $readonly whether to mark the data is readonly
      */
-    public function __construct($data = []) {
-        parent::__construct($data);
+    public function __construct($data = [], bool $readonly = false) {
+        parent::__construct($data, $readonly);
     }
 
     /**

@@ -27,7 +27,8 @@ use \Serializable;
 use SimpleID\ModuleManager;
 use SimpleID\Crypt\OpaqueIdentifier;
 use SimpleID\Store\Storable;
-use SimpleID\Util\ArrayWrapper;
+use SimpleID\Util\Collections\ArrayWrapper;
+use SimpleID\Util\Collections\MultiSourceArrayWrapper;
 use SimpleID\Util\Dumpable;
 use SimpleID\Util\Events\BaseDataCollectionEvent;
 use SimpleID\Base\UserModule;
@@ -35,7 +36,7 @@ use SimpleID\Base\UserModule;
 /**
  * Represents a SimpleID user
  */
-class User extends ArrayWrapper implements Serializable, Storable {
+class User extends MultiSourceArrayWrapper implements Serializable, Storable {
 
     const ACTIVITY_LOG_SIZE = 10;
 
@@ -50,9 +51,10 @@ class User extends ArrayWrapper implements Serializable, Storable {
 
     /**
      * @param array<string, mixed> $data
+     * @param bool $readonly whether to mark the data is readonly
      */
-    public function __construct($data = [ 'openid' => [] ]) {
-        parent::__construct($data);
+    public function __construct($data = [ 'openid' => [] ], bool $readonly = false) {
+        parent::__construct($data, $readonly);
     }
 
     /**
@@ -146,14 +148,14 @@ class User extends ArrayWrapper implements Serializable, Storable {
     }
 
     /**
-     * Overrides {@link ArrayWrapper::loadData()} to copy over the activity
+     * Overrides {@link MultiSourceArrayWrapper::loadData()} to copy over the activity
      * log and client preferences
      *
      * @param array<mixed>|ArrayWrapper $data the data
      * @return void
      */
-    public function loadData($data) {
-        parent::loadData($data);
+    public function loadData($data, bool $readonly = false, bool $throw_on_readonly = false) {
+        parent::loadData($data, $readonly, $throw_on_readonly);
         if ($data instanceof User) {
             $this->activities = $data->activities;
             $this->clients = $data->clients;
@@ -205,11 +207,14 @@ class User extends ArrayWrapper implements Serializable, Storable {
     /**
      * @param string|false|null $secret_paths_mask if a string, the string
      * to mask secret paths, or if false, remove secret paths completely
+     * @param bool $include_read_only whether to include read-only keys
+     * in the returned array
      * @return array<string, mixed>
      */
-    private function toSecureArray($secret_paths_mask = false) {
+    private function toSecureArray($secret_paths_mask = false, bool $include_read_only = true) {
         $event = new BaseDataCollectionEvent('user_secret_data_paths');
-        $copy = new ArrayWrapper($this->container);
+
+        $copy = new ArrayWrapper($this->toArray($include_read_only));
         \Events::instance()->dispatch($event);
         $secret_paths = $event->getResults();
         if ($secret_paths == null) $secret_paths = [];
@@ -242,7 +247,9 @@ class User extends ArrayWrapper implements Serializable, Storable {
         $result = [];
         foreach (get_object_vars($this) as $var => $value) {
             if ($var == 'container') {
-                $result['container'] = $this->toSecureArray(null);
+                $result['container'] = $this->toSecureArray(null, false);
+            } elseif ($var == 'readonly') {
+                continue;
             } else {
                 $result[$var] = $value;
             }

@@ -216,11 +216,11 @@ class StoreManager extends Prefab {
      * @return \SimpleID\Models\User|null the user or null
      */
     public function loadUser($uid) {
-        /** @var \SimpleID\Models\User $user */
+        /** @var ?\SimpleID\Models\User $user */
         $user = $this->load('user', $uid);
         if ($user == null) return null;
 
-        /** @var \SimpleID\Models\User $user_config */
+        /** @var ?\SimpleID\Models\User $user_config */
         $user_config = $this->load('user_cfg', $uid);
         if ($user_config != null) {
             $user->loadData($user_config);
@@ -256,7 +256,11 @@ class StoreManager extends Prefab {
         // through the user_cfg files (if they exist)
         $result = $this->find('user', $criteria, $value);
 
-        if (($result == null) && ($this->getStore('user:write', false) == null)) {
+        if ($result != null) {
+            $uid = $result->getStoreID();
+            $result = $this->loadUser($uid);
+        } else if ($this->getStore('user:write', false) == null) {
+            // There may be dynamically created users
             $store = $this->getStore('user_cfg:read');
             $id = $store->find('user_cfg', $criteria, $value);
             if ($id != null) $result = $this->loadUser($id);
