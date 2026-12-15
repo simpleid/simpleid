@@ -23,7 +23,6 @@
 namespace SimpleID\Models;
 
 use \Base;
-use \Serializable;
 use SimpleID\ModuleManager;
 use SimpleID\Crypt\OpaqueIdentifier;
 use SimpleID\Store\Storable;
@@ -36,7 +35,7 @@ use SimpleID\Base\UserModule;
 /**
  * Represents a SimpleID user
  */
-class User extends MultiSourceArrayWrapper implements Serializable, Storable {
+class User extends MultiSourceArrayWrapper implements Storable {
 
     const ACTIVITY_LOG_SIZE = 10;
 
@@ -230,14 +229,6 @@ class User extends MultiSourceArrayWrapper implements Serializable, Storable {
     }
 
     /**
-     * {@inheritdoc}
-     */
-    public function serialize() {
-        $f3 = Base::instance();
-        return $f3->serialize($this->__serialize());
-    }
-
-    /**
      * PHP `__serialize` magic method.
      * 
      * @see https://www.php.net/manual/en/language.oop5.magic.php#object.serialize
@@ -255,17 +246,6 @@ class User extends MultiSourceArrayWrapper implements Serializable, Storable {
             }
         }
         return $result;
-    }
-
-    /**
-     * {@inheritdoc}
-     */
-    public function unserialize($data) {
-        $f3 = Base::instance();
-
-        /** @var array<string, mixed> $array */
-        $array = $f3->unserialize($data);
-        $this->__unserialize($array);
     }
 
     /**
