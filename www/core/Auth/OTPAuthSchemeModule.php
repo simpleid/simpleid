@@ -270,7 +270,9 @@ class OTPAuthSchemeModule extends AuthSchemeModule {
             if (($form_state['mode'] == AuthManager::MODE_VERIFY) && $this->f3->exists('POST.otp.remember') && ($this->f3->get('POST.otp.remember') == '1'))
                 $form_state['otp_remember'] = 1;
 
-            $test_user['otp'] = $params;
+            $test_user->set('otp.secret', $params['secret']);
+            $test_user->set('otp.secret_format', $params['secret_format']);
+            $test_user->set('otp.drift', $params['drift']);
             $store->saveUser($test_user); // Save the drift
 
             $event->addAuthModuleName(self::class);
