@@ -69,8 +69,8 @@ foreach ($upgrade_modules as $module) $mgr->loadModule($module);
 $config = $f3->get('config');
 foreach ($config['modules'] as $module) $mgr->loadModule($module);
 
-$store->checkStores();
 SimpleID\Upgrade\UpgradeModule::init($f3); // We call this directly instead of initModules();
+$store->initStores();
 
 $f3->run();
 ?>

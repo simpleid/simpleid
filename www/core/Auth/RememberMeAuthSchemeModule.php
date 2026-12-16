@@ -29,6 +29,7 @@ use SimpleID\Auth\NonInteractiveAuthEvent;
 use SimpleID\Crypt\Random;
 use SimpleID\Crypt\SecurityToken;
 use SimpleID\Store\StoreManager;
+use SimpleID\Util\Events\GenericStoppableEvent;
 use SimpleID\Util\UI\Template;
 
 /**
@@ -43,8 +44,13 @@ class RememberMeAuthSchemeModule extends AuthSchemeModule {
      */
     protected $cookie_name;
 
-    public function __construct() {
-        parent::__construct();
+    /**
+     * Run post-initialisation procedures.  This event is only called in the main
+     * SimpleID invocation, and not during the upgrade process.
+     *
+     * @return void
+     */
+    public function onPostInit(GenericStoppableEvent $event) {
         $this->cookie_name = $this->auth->getCookieName('auth');
     }
 
