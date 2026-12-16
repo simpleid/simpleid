@@ -31,7 +31,7 @@ use SimpleID\Util\Collections\ArrayWrapper;
  * A data store module that uses the file system for all of
  * its storage requirements.
  */
-class DefaultStoreModule extends StoreModule {
+class DefaultStoreModule extends StoreModule implements WriteableStoreInterface {
     /** @var array<string, mixed> */
     protected $config;
 
@@ -55,8 +55,10 @@ class DefaultStoreModule extends StoreModule {
         }
     }
 
-    public function getStores() {
-        return [ 'user:default', 'client:default', 'keyvalue:default' ];
+    public function onStoreCollectionEvent(StoreCollectionEvent $event): void {
+        $event->addStore($this, 'user', StoreCollectionEvent::FALLBACK_WEIGHT, StoreManager::CAPABILITY_DIRECTORY | StoreManager::CAPABILITY_READ | StoreManager::CAPABILITY_WRITE_OWN | StoreManager::CAPABILITY_WRITE_ANY);
+        $event->addStore($this, 'client', StoreCollectionEvent::FALLBACK_WEIGHT, StoreManager::CAPABILITY_ALL);
+        $event->addStore($this, 'keyvalue', StoreCollectionEvent::FALLBACK_WEIGHT, StoreManager::CAPABILITY_ALL);
     }
 
     public function find($type, $criteria, $value) {

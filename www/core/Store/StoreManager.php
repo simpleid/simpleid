@@ -39,32 +39,36 @@ use SimpleID\Models\User;
  *
  * A mechanism used to store or retrieve an item (such as a file
  * system, a LDAP directory or a database) is called a *store*.
- * A store is identified using the format <var>name</var>:<var>method</var>,
- * where <var>name</var> represents the item type or the group of item
- * types it is able to store or retrieve and <var>method</var> represents
- * the operation (`read` or `write`).  `default` is used as a special
- * method to denote the store to use when no other stores with `read` or
- * `write` operation can be found for that store name.
- *
- * A *store module* is a subclass of {@link StoreModule} that
- * implements one or more stores.  The stores that a store module implements
- * can be found using the {@link StoreModule::getStores()} method.
- *
- * The use of stores means that multiple store modules can be enabled, with
- * each handling a particular store, with a `default` store acting as a
- * fallback for each type.
- *
- * Currently the following stores a defined.  The stores in bold are
- * required to be implemented for SimpleID to function.
- *
- * - **user:read** (read from a directory of users)
- * - user:write
- * - **client:read** (read client data)
- * - **client:write** (write client data)
- * - **keyvalue:read** (read key-value data)
- * - **keyvalue:write** (write key-value data)
- *
- * These stores are implemented by {@link DefaultStoreModule}.
+ * A store is identified with a name, where the name represents the
+ * item type or the group of item types it is able to store or retrieve.
+ * 
+ * The following item types are explicitly handled:
+ * 
+ * - user
+ * - client
+ * 
+ * A special item type `keyvalue` is also defined for items which are not
+ * explicitly handled by another store.
+ * 
+ * There can be multiple stores defined for each item type. These stores
+ * are organised based on their *capabilities* and their *weights*.
+ * 
+ * A store's capabilities can include one or more of the following:
+ * 
+ * - CAPABILITY_DIRECTORY - a definitive source of whether an item exists
+ * - CAPABILITY_READ - ability to retrieve data for an item
+ * - CAPABILITY_WRITE_OWN - ability to update data that are explicitly provided
+ *   by the store
+ * - CAPABILITY_WRITE_ANY - ability to write arbitary data for the item
+ * - CAPABILITY_CREATE - ability to create new items
+ * 
+ * Stores with a lower assigned weight are queried first. For read operations,
+ * once a store with the lowest weight is successfully queries, stores with
+ * a higher weight are not queried.
+ * 
+ * Stores are typically (but not always) implemented by modules. Modules
+ * register their stores by responding to the {@link StoreCollectionEvent} event.
+ * The minimum required stores are implemented by {@link DefaultStoreModule}.
  *
  * Data can be loaded and saved using the methods `loadXX()`, `saveXX()`
  * `deleteXX()`, where XX is the item type in camel case.  These
@@ -88,32 +92,27 @@ use SimpleID\Models\User;
  * @method void saveAuth(Storable $item)
  * @method void deleteAuth(Storable $item)
  * @method void saveClient(Storable $item)
+ * 
+ * @phpstan-import-type _StoreInfo from StoreCollectionEvent
  */
 class StoreManager extends Prefab {
-    /** @var array<string, StoreModule> a mapping between the identifier of a store and its store module */
+    /** @var array<string, array<_StoreInfo>> a mapping between the identifier of a store and its store module */
     protected $stores = [];
+
+    /** @var bool */
+    private $has_inited = false;
 
     /** @var array<string, Storable> */
     private $cache = [];
 
-    /** @var string a space delimited list of stores that must be implemented */
-    const REQUIRED_STORES = 'user:read client:read client:write keyvalue:read keyvalue:write';
+    public const CAPABILITY_DIRECTORY = 0b1;
+    public const CAPABILITY_READ = 0b10;
+    public const CAPABILITY_WRITE_OWN = 0b100;
+    public const CAPABILITY_WRITE_ANY = 0b1000;
+    public const CAPABILITY_CREATE = 0b10000;
 
-    /**
-     * Adds a store module to the store manager.
-     *
-     * This is called by {@link SimpleID\Store\StoreModule::__construct()}, so this
-     * function should generally not needed to be called
-     *
-     * @param StoreModule $module a store module
-     * @param array<string> $stores an array of stores that the module supports
-     * @return void
-     */
-    public function addStore($module, $stores) {
-        foreach ($stores as $store) {
-            $this->stores[$store] = $module;
-        }
-    }
+    public const CAPABILITY_WRITE = self::CAPABILITY_WRITE_OWN | self::CAPABILITY_WRITE_ANY;
+    public const CAPABILITY_ALL = self::CAPABILITY_DIRECTORY | self::CAPABILITY_READ | self::CAPABILITY_WRITE | self::CAPABILITY_CREATE;
 
     /**
      * Checks whether a store module exists to handle each store.
@@ -123,12 +122,26 @@ class StoreManager extends Prefab {
      * 
      * @return void
      */
-    public function checkStores() {
-        foreach (explode(' ', self::REQUIRED_STORES) as $store) {
-            if ($this->getStore($store) === null) {
-                trigger_error("No store for $store");
-            }
-        }
+    public function initStores() {
+        $event = new StoreCollectionEvent();
+        \Events::instance()->dispatch($event);
+
+        $this->stores = $event->getStores();
+        $this->has_inited = true;
+
+        if (!$this->hasStore('user', self::CAPABILITY_DIRECTORY))
+            throw new StoreException('No user directory store');
+        if (!$this->hasStore('client', self::CAPABILITY_DIRECTORY))
+            throw new StoreException('No client directory store');
+
+        // hasStore() searches for stores with any capability. Therefore
+        // if we want both read and write we need to call these separately
+        if (!$this->hasStore('keyvalue', self::CAPABILITY_READ))
+            throw new StoreException('No keyvalue store');
+        if (!$this->hasStore('keyvalue', self::CAPABILITY_WRITE_ANY))
+            throw new StoreException('No keyvalue store');
+        if (!$this->hasStore('keyvalue', self::CAPABILITY_CREATE))
+            throw new StoreException('No keyvalue store');
     }
 
     /**
@@ -143,8 +156,14 @@ class StoreManager extends Prefab {
      * @return Storable|null the item or null if no item is found
      */
     public function find($type, $criteria, $value) {
-        $store = $this->getStore($type . ':read');
-        $id = $store->find($type, $criteria, $value);
+        $id = null;
+
+        $stores = $this->getStores($type, self::CAPABILITY_DIRECTORY);
+        foreach ($stores as $store) {
+            $id = $store->find($type, $criteria, $value);
+            if ($id != null) continue;
+        }
+        
         if ($id != null) return $this->load($type, $id);
         return null;
     }
@@ -161,10 +180,15 @@ class StoreManager extends Prefab {
      */
     public function load($type, $id) {
         $cache_name = $type . ':' . $id;
+        $storable = null;
 
         if (!isset($this->cache[$cache_name])) {
-            $store = $this->getStore($type . ':read');
-            $storable = $store->read($type, $id);
+            $stores = $this->getStores($type, self::CAPABILITY_READ);
+            foreach ($stores as $store) {
+                $storable = $store->read($type, $id);
+                if ($storable != null) continue;
+            }
+
             if ($storable == null) return null;
 
             $storable->setStoreID($id);
@@ -189,8 +213,12 @@ class StoreManager extends Prefab {
     public function save($type, $item) {
         $this->cache[$type . ':' . $item->getStoreID()] = $item;
 
-        $store = $this->getStore($type . ':write');
-        $store->write($type, $item->getStoreID(), $item);
+        /** @var array<WriteableStoreInterface> $stores */
+        $stores = $this->getStores($type, self::CAPABILITY_WRITE_ANY);
+
+        foreach ($stores as $store) {
+            $store->write($type, $item->getStoreID(), $item);
+        }
     }
 
     /**
@@ -204,9 +232,14 @@ class StoreManager extends Prefab {
      */
     public function delete($type, $item) {
         $cache_name = $type . ':' . $item->getStoreID();
-        $store = $this->getStore($type . ':write');
         if (isset($this->cache[$cache_name])) unset($this->cache[$cache_name]);
-        $store->delete($type, $item->getStoreID());
+
+        /** @var array<WriteableStoreInterface> $stores */
+        $stores = $this->getStores($type, self::CAPABILITY_WRITE_ANY);
+        
+        foreach ($stores as $store) {
+            $store->delete($type, $item->getStoreID());
+        }
     }
 
     /**
@@ -236,7 +269,7 @@ class StoreManager extends Prefab {
      * @return void
      */
     public function saveUser($user) {
-        if ($this->getStore('user:write', false) != null) {
+        if ($this->hasStore('user', self::CAPABILITY_WRITE_ANY)) {
             $this->save('user', $user);
         } else {
             $this->save('user_cfg', $user);
@@ -259,10 +292,15 @@ class StoreManager extends Prefab {
         if ($result != null) {
             $uid = $result->getStoreID();
             $result = $this->loadUser($uid);
-        } else if ($this->getStore('user:write', false) == null) {
+        } elseif (!$this->hasStore('user:write', self::CAPABILITY_WRITE_ANY, false)) {
+            $id = null;
+
             // There may be dynamically created users
-            $store = $this->getStore('user_cfg:read');
-            $id = $store->find('user_cfg', $criteria, $value);
+            $stores = $this->getStores('user_cfg', self::CAPABILITY_READ);
+            foreach ($stores as $store) {
+                $id = $store->find('user_cfg', $criteria, $value);
+                if ($id != null) continue;
+            }
             if ($id != null) $result = $this->loadUser($id);
         }
 
@@ -303,12 +341,16 @@ class StoreManager extends Prefab {
      */
     public function getSetting($name, $default = NULL) {
         $cache_name = 'setting:' . $name;
+        $setting = null;
 
         if (!isset($this->cache[$cache_name])) {
-            $store = $this->getStore('keyvalue:read');
+            $stores = $this->getStores('keyvalue', self::CAPABILITY_READ);
 
-            if (!$store->exists('setting', $name)) return $default;
-            $setting = $store->read('setting', $name);
+            foreach ($stores as $store) {
+                if (!$store->exists('setting', $name)) continue;
+                $setting = $store->read('setting', $name);
+            }
+
             if ($setting === null) return $default;
 
             $this->cache[$cache_name] = $setting;
@@ -327,8 +369,12 @@ class StoreManager extends Prefab {
     public function setSetting($name, $value) {
         $this->cache['setting:' . $name] = $value;
 
-        $store = $this->getStore('keyvalue:write');
-        $store->write('setting', $name, $value);
+        /** @var array<WriteableStoreInterface> $stores */
+        $stores = $this->getStores('keyvalue', self::CAPABILITY_WRITE_ANY);
+
+        foreach ($stores as $store) {
+            $store->write('setting', $name, $value);
+        }
     }
 
     /**
@@ -339,9 +385,14 @@ class StoreManager extends Prefab {
      */
     public function deleteSetting($name) {
         $cache_name = 'setting:' . $name;
-        $store = $this->getStore('keyvalue:write');
         if (isset($this->cache[$cache_name])) unset($this->cache[$cache_name]);
-        $store->delete('setting', $name);
+
+        /** @var array<WriteableStoreInterface> $stores */
+        $stores = $this->getStores('keyvalue', self::CAPABILITY_WRITE_ANY);
+
+        foreach ($stores as $store) {
+            $store->delete('setting', $name);
+        }
     }
 
     /**
@@ -400,24 +451,44 @@ class StoreManager extends Prefab {
     }
 
     /**
-     * Obtains a store module for a specified store.
-     *
-     * @param string $store the name of the store
-     * @param bool $use_defaults if true, also search for default
-     * stores
-     * @return StoreModule|null the store module
+     * Returns whether a store with any of the specified capabilities for a specified item type exists.
+     * 
+     * @param string $type the item type
+     * @param int $capabilities the required capabilities
+     * @param bool $use_keyvalue_type if the item type is not explicitly handled, return
+     * true if a store is set up for the `keyvalue` item type
+     * @return bool true if a store exists
+     * @throws StoreException if the store API has not been initialised
      */
-    protected function getStore($store, $use_defaults = true) {
-        if (isset($this->stores[$store])) return $this->stores[$store];
-        if (!$use_defaults) return null;
+    public function hasStore(string $type, int $capabilities, bool $use_keyvalue_type = true): bool {
+        return count($this->getStores($type, $capabilities, $use_keyvalue_type)) > 0;
+    }
 
-        list($type, $op) = explode(':', $store);
-        $store = $type . ':default';
+    /**
+     * Returns the stores with any of the specified capabilities for the specified item type.
+     * 
+     * @param string $type the item type
+     * @param int $capabilities the required capabilities
+     * @param bool $use_keyvalue_type if the item type is not explicitly handled, return
+     * the stores for the `keyvalue` item type
+     * @return array<StoreInterface> a list of stores
+     * @throws StoreException if the store API has not been initialised
+     */
+    protected function getStores(string $type, int $capabilities, bool $use_keyvalue_type = true): array {
+        if (!$this->has_inited)
+            throw new StoreException('Store API has not been initialised');
 
-        if (isset($this->stores[$store])) return $this->stores[$store];
-        if ($type != 'keyvalue') return $this->getStore('keyvalue:' . $op);
+        if (isset($this->stores[$type])) {
+            $list = $this->stores[$type];
+        } elseif ($use_keyvalue_type && isset($this->stores['keyvalue'])) {
+            $list = $this->stores['keyvalue'];
+        } else {
+            return [];
+        }
 
-        return null;
+        return array_map(fn($info) => $info['module'],
+            array_filter($list, fn($info): bool => ($info['capabilities'] & $capabilities) !== 0)
+        );
     }
 }
 
