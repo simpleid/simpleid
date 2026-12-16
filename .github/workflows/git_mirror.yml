@@ -6,6 +6,7 @@ on:
       - 'dependabot/**'
       - 'issues/**'
       - 'features/**'
+      - 'chore/**'
   workflow_dispatch:
 
 jobs:
