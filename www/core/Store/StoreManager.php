@@ -251,14 +251,7 @@ class StoreManager extends Prefab {
     public function loadUser($uid) {
         /** @var ?\SimpleID\Models\User $user */
         $user = $this->load('user', $uid);
-        if ($user == null) return null;
-
-        /** @var ?\SimpleID\Models\User $user_config */
-        $user_config = $this->load('user_cfg', $uid);
-        if ($user_config != null) {
-            $user->loadData($user_config);
-        }
-
+        
         return $user;
     }
 

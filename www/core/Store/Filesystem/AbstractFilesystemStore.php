@@ -20,17 +20,38 @@
  * 
  */
 
-namespace SimpleID\Store;
+namespace SimpleID\Store\Filesystem;
 
-use SimpleID\Module;
+use SimpleID\Store\StoreCollectionEvent;
+use SimpleID\Store\StoreInterface;
 
 /**
- * An abstract class for data store modules.
- * 
- * @deprecated Modules can implement {@link StoreInterface} or
- * {@link WriteableStoreInterface} without subclassing this class.
+ * A data store module that uses the file system for all of
+ * its storage requirements.
  */
-abstract class StoreModule extends Module implements StoreInterface {
+abstract class AbstractFilesystemStore implements StoreInterface {
+    /** @var string */
+    protected $dir;
+
+    public function __construct(string $dir) {
+        $this->dir = $dir;
+    }
+
+    public function onStoreCollectionEvent(StoreCollectionEvent $event): void {
+    }
+
+    /**
+     * Determines whether a name is a valid name for use with this store.
+     *
+     * For file system storage, a name is not valid if it contains either a
+     * directory separator (i.e. / or \).
+     *
+     * @param string $name the name to check
+     * @return boolean whether the name is valid for use with this store 
+     */
+    public function isValidName($name) {
+        return (preg_match('!\A[^/\\\\]+\z!', $name) != false);
+    }
 
     /**
      * Returns whether $haystack contains or equals to $needle.
@@ -50,25 +71,24 @@ abstract class StoreModule extends Module implements StoreInterface {
      * @param array<mixed, mixed> &$index cache
      */
     protected function equalsOrContainsValue($needle, $haystack, $id, &$index): bool {
+        $found = false;
+
         if (is_array($haystack)) {
-            $elements = array_keys($haystack);
-            if ($elements == range(0, count($haystack) - 1)) {
-                // $haystack is a list (i.e. sequential integer keys),
-                // so we test the values rather than the keys
-                $elements = $haystack;
+            if (array_is_list($haystack)) {
+                $found = in_array($needle, $haystack);
+            } else {
+                $found = in_array($needle, array_keys($haystack));
             }
 
-            foreach ($elements as $element) {
-                if ((trim($element) != '') && ($id != null)) $index[$element] = $id;
-                if ($element == $needle) return true;
-            }
         } else {
             if (trim($haystack) != '') {
-                if ($id != null) $index[$haystack] = $id;
-                if ($haystack == $needle) return true;
+                $found = ($haystack == $needle);
             }
         }
-        return false;
+
+        if ($found && ($id != null)) $index[$needle] = $id;
+
+        return $found;
     }
 }
 
