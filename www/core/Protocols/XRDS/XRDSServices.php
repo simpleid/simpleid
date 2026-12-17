@@ -34,6 +34,25 @@ class XRDSServices {
     private $services = [];
 
     /**
+     * Creates a collection of services.
+     *
+     * @param array<array<string, mixed>> $services the services, in the order
+     * in which they are to be considered
+     */
+    public function __construct(array $services = []) {
+        $this->services = $services;
+    }
+
+    /**
+     * Returns the services in this collection as an array.
+     *
+     * @return array<array<string, mixed>> the services
+     */
+    public function toArray() {
+        return $this->services;
+    }
+
+    /**
      * Adds a service.
      *
      * @param array<string, mixed> $service the service to add

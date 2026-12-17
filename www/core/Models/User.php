@@ -229,36 +229,34 @@ class User extends MultiSourceArrayWrapper implements Storable {
     }
 
     /**
-     * PHP `__serialize` magic method.
-     * 
-     * @see https://www.php.net/manual/en/language.oop5.magic.php#object.serialize
-     * @return array<string, mixed>
+     * Returns the data of this user to be stored.
+     *
+     * Only data which do not come from a read-only source (such as a file in
+     * the identities directory) are returned, so that data from the identities
+     * directory are never written to the store.
+     *
+     * @return array<string, mixed> the data to be stored
      */
-    public function __serialize() {
-        $result = [];
-        foreach (get_object_vars($this) as $var => $value) {
-            if ($var == 'container') {
-                $result['container'] = $this->toSecureArray(null, false);
-            } elseif ($var == 'readonly') {
-                continue;
-            } else {
-                $result[$var] = $value;
-            }
-        }
-        return $result;
+    public function getStoreData(): array {
+        return [
+            'container' => $this->toArray(false),
+            'activities' => $this->activities,
+            'clients' => $this->clients,
+        ];
     }
 
     /**
-     * PHP `__unserialize` magic method.
-     * 
-     * @see https://www.php.net/manual/en/language.oop5.magic.php#object.unserialize
-     * @param array<string, mixed> $array
-     * @return void
+     * {@inheritdoc}
      */
-    public function __unserialize($array) {
-        foreach ($array as $var => $value) {
-            $this->$var = $value;
-        }
+    public static function fromStoreData(array $data): static {
+        /** @var static $user */
+        $user = (new \ReflectionClass(static::class))->newInstanceWithoutConstructor();
+
+        $user->activities = (isset($data['activities']) && is_array($data['activities'])) ? $data['activities'] : [];
+        $user->clients = (isset($data['clients']) && is_array($data['clients'])) ? $data['clients'] : [];
+        $user->loadData((isset($data['container']) && is_array($data['container'])) ? $data['container'] : []);
+
+        return $user;
     }
 
     public function getStoreType() {
