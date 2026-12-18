@@ -25,17 +25,29 @@ namespace SimpleID\Store;
 use SimpleID\Util\Events\BaseEvent;
 
 /**
- * An event to collect data on stores supported by modules.
+ * An event to collect data for the store API, including defining
+ * item types and their stores.
  * 
- * This event is called by {@link StoreManager::initStores()}
+ * Item types based on objects implementing {@link Storable} must
+ * be registerd by handling this event.  Modules can add these item
+ * types by using the {@link addType()} method.
+ * 
+ * A module can add a store for an item type by using the 
+ * {@link addStore()} method.
+ * 
+ * This event is called by {@link StoreManager::initStores()}.
  * 
  * @phpstan-type _StoreInfo array{module: StoreInterface, weight: int, capabilities: int}
+ * @phpstan-type _TypeInfo array{version: int, expected_classes: array<class-string<Storable>>}
  */
 class StoreCollectionEvent extends BaseEvent {
     public const DEFAULT_WEIGHT = 0;
     public const FALLBACK_WEIGHT = 100;
 
-    /** @var array<mixed> */
+    /** @var array<string, StoreType> */
+    protected $types = [];
+
+    /** @var array<string, array<_StoreInfo>> */
     protected $stores = [];
 
     /**
@@ -66,6 +78,26 @@ class StoreCollectionEvent extends BaseEvent {
     }
 
     /**
+     * Registers an item type for the purpose of storing data.
+     * 
+     * If an item type is already registered, it is replaced.
+     *
+     * @param string $type the item type
+     * @param int $version current the version of the data layout
+     * @param array<class-string<Storable>> $classes the {@link Storable} classes
+     * (or their subclasses) which may be stored under this item type.
+     * @return void
+     */
+    public function addType(string $type, int $version = 1, array $classes = []): void {
+        if ($version < 1) throw new \InvalidArgumentException('The version of a item type must be at least 1');
+
+        $this->types[$type] = [
+            'version' => $version,
+            'expected_classes' => $classes
+        ];
+    }
+
+    /**
      * Returns an ordered list of stores.
      * 
      * @return array<string, array<_StoreInfo>> a list of stores
@@ -76,6 +108,15 @@ class StoreCollectionEvent extends BaseEvent {
             uasort($this->stores[$type], fn($a, $b): int => $a['weight'] <=> $b['weight'] );
         }
         return $this->stores;
+    }
+
+    /**
+     * Returns the registered item types.
+     * 
+     * @return array<string, StoreType> the item types, keyed by item type
+     */
+    public function getTypes(): array {
+        return $this->types;
     }
 }
 
