@@ -31,7 +31,7 @@ interface WriteableStoreInterface extends StoreInterface {
      *
      * @param string $type the item type
      * @param string $id the item identifier
-     * @param Storable $value the item
+     * @param Storable|\SimpleID\Crypt\SecureString|array<mixed>|scalar $value the item or value
      * @return void
      */
     public function write($type, $id, $value);
