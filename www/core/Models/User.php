@@ -23,7 +23,6 @@
 namespace SimpleID\Models;
 
 use \Base;
-use \Serializable;
 use SimpleID\ModuleManager;
 use SimpleID\Crypt\OpaqueIdentifier;
 use SimpleID\Store\Storable;
@@ -36,7 +35,7 @@ use SimpleID\Base\UserModule;
 /**
  * Represents a SimpleID user
  */
-class User extends MultiSourceArrayWrapper implements Serializable, Storable {
+class User extends MultiSourceArrayWrapper implements Storable {
 
     const ACTIVITY_LOG_SIZE = 10;
 
@@ -230,55 +229,34 @@ class User extends MultiSourceArrayWrapper implements Serializable, Storable {
     }
 
     /**
-     * {@inheritdoc}
+     * Returns the data of this user to be stored.
+     *
+     * Only data which do not come from a read-only source (such as a file in
+     * the identities directory) are returned, so that data from the identities
+     * directory are never written to the store.
+     *
+     * @return array<string, mixed> the data to be stored
      */
-    public function serialize() {
-        $f3 = Base::instance();
-        return $f3->serialize($this->__serialize());
-    }
-
-    /**
-     * PHP `__serialize` magic method.
-     * 
-     * @see https://www.php.net/manual/en/language.oop5.magic.php#object.serialize
-     * @return array<string, mixed>
-     */
-    public function __serialize() {
-        $result = [];
-        foreach (get_object_vars($this) as $var => $value) {
-            if ($var == 'container') {
-                $result['container'] = $this->toSecureArray(null, false);
-            } elseif ($var == 'readonly') {
-                continue;
-            } else {
-                $result[$var] = $value;
-            }
-        }
-        return $result;
+    public function getStoreData(): array {
+        return [
+            'container' => $this->toArray(false),
+            'activities' => $this->activities,
+            'clients' => $this->clients,
+        ];
     }
 
     /**
      * {@inheritdoc}
      */
-    public function unserialize($data) {
-        $f3 = Base::instance();
+    public static function fromStoreData(array $data): static {
+        /** @var static $user */
+        $user = (new \ReflectionClass(static::class))->newInstanceWithoutConstructor();
 
-        /** @var array<string, mixed> $array */
-        $array = $f3->unserialize($data);
-        $this->__unserialize($array);
-    }
+        $user->activities = (isset($data['activities']) && is_array($data['activities'])) ? $data['activities'] : [];
+        $user->clients = (isset($data['clients']) && is_array($data['clients'])) ? $data['clients'] : [];
+        $user->loadData((isset($data['container']) && is_array($data['container'])) ? $data['container'] : []);
 
-    /**
-     * PHP `__unserialize` magic method.
-     * 
-     * @see https://www.php.net/manual/en/language.oop5.magic.php#object.unserialize
-     * @param array<string, mixed> $array
-     * @return void
-     */
-    public function __unserialize($array) {
-        foreach ($array as $var => $value) {
-            $this->$var = $value;
-        }
+        return $user;
     }
 
     public function getStoreType() {

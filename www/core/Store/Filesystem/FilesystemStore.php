@@ -23,21 +23,40 @@
 namespace SimpleID\Store\Filesystem;
 
 use \Base;
+use Psr\Log\LogLevel;
+use SimpleID\Store\StoreException;
+use SimpleID\Store\Serializer;
 use SimpleID\Store\WriteableStoreInterface;
-use SimpleID\Models\Client;
 use SimpleID\Util\Collections\ArrayWrapper;
 
 /**
- * A data store module that uses the file system for all of
- * its storage requirements.
+ * A store which keeps each item in a file under a directory on the file
+ * system.
+ *
+ * Each item is kept in a file named `<id>.<type>`, as a JSON
+ * document (see {@link StoreSerializer}).
+ *
+ * A file which is not a valid JSON store document is renamed aside (see
+ * {@link quarantine()}) and read as if it does not exist.
+ *
+ * Files written by older versions of SimpleID, which contain PHP-serialised
+ * data, are imported when they are first read.  The data are read safely
+ * (see {@link LegacyStoreReader}), written back as a JSON document, and only
+ * then returned.  A legacy file which cannot be imported is left unchanged
+ * and read as if it does not exist.
  */
 class FilesystemStore extends AbstractFilesystemStore implements WriteableStoreInterface {
+
+    /** Inserted before the timestamp in the name given to a store file which cannot be read */
+    private const CORRUPT_SUFFIX = '.corrupt.';
+
+    /** Mode of store files */
+    private const FILE_MODE = 0600;
+
     public function find($type, $criteria, $value) {
         switch ($type) {
             case 'client':
                 // Not implemented
-                return null;
-            case 'user':
                 return null;
             default:
                 return $this->findKeyValue($type, $criteria, $value);
@@ -46,112 +65,37 @@ class FilesystemStore extends AbstractFilesystemStore implements WriteableStoreI
 
     public function exists($type, $id) {
         switch ($type) {
-            case 'client':
-                return $this->hasClient($id);
             case 'user':
+                // User identity data are not stored in this store
                 return false;
             default:
-                return $this->hasKeyValue($type, $id);
+                return file_exists($this->getKeyValueFile($type, $id));
         }
     }
 
     public function read($type, $id) {
         switch ($type) {
-            case 'client':
-                return $this->readClient($id);
             case 'user':
+                // User identity data are not stored in this store
                 return null;
             default:
-                return $this->readKeyValue($type, $id);
+                return $this->readValue($type, $id);
         }
+
     }
 
     public function write($type, $id, $value) {
         switch ($type) {
-            case 'client':
-                /** @var Client $value */
-                $this->writeClient($id, $value);
-                break;
             case 'user':
-                // user settings are written using the keyvalue:write store
+                // user settings are written using the user_cfg item type
                 break;
             default:
-                $this->writeKeyValue($type, $id, $value);
+                $this->writeItem($type, $id, $value);
         }
-
     }
 
     public function delete($type, $id) {
-        switch ($type) {
-            default:
-                $this->deleteKeyValue($type, $id);
-        }
-    }
-
-
-    /**
-     * Returns whether the client name exists in the client store.
-     *
-     * @param string $cid the name of the client to check
-     * @return bool whether the client name exists
-     */
-    protected function hasClient($cid) {
-        if ($this->isValidName($cid)) {
-            $store_file = $this->dir . "/$cid.client";
-            return (file_exists($store_file));
-        } else {
-            return false;
-        }
-    }
-
-    /**
-     * Loads client data for a specified client name.
-     *
-     * The client name must exist.  You should check whether the client name exists with
-     * the {@link hasClient()} function
-     *
-     * @param string $cid the name of the client to load
-     * @return Client|null data for the specified user
-     */
-    protected function readClient($cid) {
-        if (!$this->isValidName($cid) || !$this->hasClient($cid)) return null;
-
-        $f3 = Base::instance();
-        $store_file = $this->dir . "/$cid.client";
-        
-        if (file_exists($store_file)) {
-            $client = $f3->mutex($store_file, function($f3, $store_file) {
-                return $f3->unserialize(file_get_contents($store_file));
-            }, [ $f3, $store_file ]);
-        } else {
-            $client = null;
-        }
-
-        return $client;
-    }
-
-    /**
-     * Saves client data for a specific client name.
-     *
-     * This data is stored in the client store file.
-     *
-     * @param string $cid the name of the client
-     * @param Client $client the data to save
-     * @return void
-     */
-    protected function writeClient($cid, $client) {
-        if (!$this->isValidName($cid)) {
-            throw new \UnexpectedValueException("Invalid client name for filesystem store");
-        }
-        
-        $f3 = Base::instance();
-        $store_file = $this->dir . "/$cid.client";
-        $f3->mutex($store_file, function($f3, $store_file, $client) {
-            $file = fopen($store_file, 'w');
-            if ($file == false) return;
-            fwrite($file, $f3->serialize($client));
-            fclose($file);
-        }, [ $f3, $store_file, $client ]);
+        $this->deleteItem($type, $id);
     }
 
     /**
@@ -166,7 +110,6 @@ class FilesystemStore extends AbstractFilesystemStore implements WriteableStoreI
         $cache = \Cache::instance();
         $index = $cache->get($type . '_' . rawurldecode($criteria) . '.storeindex');
         if ($index === false) $index = [];
-        //if (isset($index[$value])) return $index[$value];
 
         $result = NULL;
         
@@ -179,13 +122,14 @@ class FilesystemStore extends AbstractFilesystemStore implements WriteableStoreI
             if (is_link($filename) && readlink($filename)) $filename = readlink($filename);
             if (($filename === false) || (filetype($filename) != "file") || (!preg_match('/^(.+)\.' . preg_quote($type, '/') . '$/', $file, $matches))) continue;
             
-            $name = $matches[1];
-            $test = $this->readKeyValue($type, $name);
+            // File names are the item identifier, percent-encoded (see getKeyValueFile())
+            $name = rawurldecode($matches[1]);
+            $test = $this->readValue($type, $name);
 
             if ($test instanceof ArrayWrapper) {
                 $test_value = $test->get($criteria);
             } elseif (is_array($test)) {
-                $test_value = (new ArrayWrapper())->get($criteria);
+                $test_value = (new ArrayWrapper($test))->get($criteria);
             } else {
                 $test_value = $test;
             }
@@ -204,76 +148,193 @@ class FilesystemStore extends AbstractFilesystemStore implements WriteableStoreI
     }
 
     /**
-     * Returns whether a key-value item exists.
+     * Reads the value stored for an item.
+     *
+     * If the item is stored in the legacy PHP serialisation format, it is
+     * imported (see {@link importLegacy()}).  If the item was written under an
+     * earlier version of the data layout, it is migrated and the migrated
+     * document is written back.
      *
      * @param string $type the item type
-     * @param string $name the name of the key-value item to return
-     * @return bool the value of the key-value item
-     *
+     * @param string $id the item ID
+     * @return mixed the value, or null if the item does not exist or cannot be read
+     * @throws StoreException if the item was written using a later version of the
+     * data layout than this version of SimpleID understands
      */
-    protected function hasKeyValue($type, $name) {
-        $file = $this->getKeyValueFile($type, $name);
-        return file_exists($file);
+    protected function readValue(string $type, string $id): mixed {
+        if (!$this->isValidName($id . '.' . $type)) return null;
+
+        $file = $this->getKeyValueFile($type, $id);
+        if (!is_file($file)) return null;
+
+        $raw = file_get_contents($file);
+        if ($raw === false) {
+            $this->logger->log(LogLevel::ERROR, 'Cannot read store file ' . $file);
+            return null;
+        }
+
+        if ($raw[0] != '{') {
+            // Not a JSON document, possibly in legacy serialisation format
+
+            if ($type == 'setting')
+                return $this->readLegacySetting($type, $id, $file, $raw);
+
+            $error_message = "Cannot read store as it is in an old file format: $file. Please run the upgrade script to update to JSON format.";
+            $this->logger->log(LogLevel::ERROR, $error_message);
+            throw new StoreException($error_message);
+        }
+
+        $serializer = Serializer::instance();
+
+        try {
+            $document = $serializer->parse($type, $raw);
+        } catch (\JsonException | StoreException $e) {
+            $this->quarantine($file, $e->getMessage());
+            return null;
+        }
+
+        $migrated = $serializer->needsMigration($type, $document);
+        if ($migrated) $document = $serializer->migrate($type, $document);
+
+        try {
+            $value = $serializer->hydrate($type, $document);
+        } catch (StoreException $e) {
+            $this->quarantine($file, $e->getMessage());
+            return null;
+        }
+
+        if ($migrated) {
+            try {
+                $this->rawWrite($file, json_encode($document, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+            } catch (StoreException $e) {
+                $this->logger->log(LogLevel::WARNING, 'Cannot update store file ' . $file . ': ' . $e->getMessage());
+            }
+        }
+
+        return $value;
     }
 
-
     /**
-     * Loads a key-value item.
+     * Writes the value of an item.
      *
      * @param string $type the item type
-     * @param string $name the name of the key-value item to return
-     * @return mixed the value of the key-value item
-     *
+     * @param string $id the item ID
+     * @param mixed $value the value to store
+     * @return void
+     * @throws StoreException if the value cannot be written
      */
-    protected function readKeyValue($type, $name) {
-        if (!$this->isValidName($name) || !$this->hasKeyValue($type, $name)) return null;
+    protected function writeItem(string $type, string $id, mixed $value): void {
+        if (!$this->isValidName($id . '.' . $type)) {
+            throw new \UnexpectedValueException("Invalid name for filesystem store");
+        }
 
         $f3 = Base::instance();
-        $file = $this->getKeyValueFile($type, $name);
+        $file = $this->getKeyValueFile($type, $id);
 
-        return $f3->mutex($file, function($f3, $file) {
-            return $f3->unserialize(file_get_contents($file));
-        }, [ $f3, $file ]);
+        $this->rawWrite($file, Serializer::instance()->encode($type, $id, $value));
+    }
+
+    /**
+     * Deletes an item.
+     *
+     * @param string $type the item type
+     * @param string $id the item ID
+     * @return void
+     * @throws StoreException if the item cannot be deleted
+     */
+    protected function deleteItem(string $type, string $id): void {
+        if (!$this->isValidName($id . '.' . $type)) {
+            throw new \UnexpectedValueException("Invalid name for filesystem store");
+        }
+
+        $f3 = Base::instance();
+        $file = $this->getKeyValueFile($type, $id);
+
+        $f3->mutex($file, function() use ($file) {
+            if (is_file($file) && !@unlink($file)) throw new StoreException('Cannot delete store file ' . $file);
+        });
+    }
+
+    /**
+     * Reads a setting stored in the legacy PHP serialisation format.
+     * 
+     * Only plain PHP values and {@link SecureString} objects are read. All other
+     * PHP objects cannot be read and will throw a StoreException.
+     * 
+     * If the value is read successfully, it is converted to JSON and written
+     * back to the same file.
+     *
+     * @param string $type the item type
+     * @param string $id the item ID
+     * @param string $file the path of the store file
+     * @param string $raw the contents of the store file
+     * @return mixed the value, or null if the data cannot be imported
+     * @throw StoreException if the item cannot be converted
+     */
+    protected function readLegacySetting(string $type, string $id, string $file, string $raw): mixed {
+        if (!str_starts_with($raw, 'a:') && !str_starts_with($raw, 's:') && !str_starts_with($raw, 'i:') && !str_starts_with($raw, 'O:27:"SimpleID\Crypt\SecureString":')) {
+            $error_message = "Cannot read store as it is in an old file format: $file. Please run the upgrade script to update to JSON format.";
+            $this->logger->log(LogLevel::ERROR, $error_message);
+            throw new StoreException($error_message);
+        }
+
+        $f3 = Base::instance();
+        $serializer = Serializer::instance();
+
+        try {
+            $value = $f3->unserialize($raw);
+            $json = $serializer->encode($type, $id, $value);
+            $value = $serializer->hydrate($type, $serializer->parse($type, $json));
+        } catch (StoreException $e) {
+            $this->logger->log(LogLevel::ERROR, 'Cannot import legacy store file ' . $file . ': ' . $e->getMessage() . '.  The file has been left unchanged.');
+            return null;
+        }
+
+        try {
+            copy($file, $file . '.converted');
+            $this->rawWrite($file, $json);
+        } catch (StoreException $e) {
+            $this->logger->log(LogLevel::WARNING, 'Cannot update store file ' . $file . ': ' . $e->getMessage());
+        }
+        $this->logger->log(LogLevel::NOTICE, 'Imported legacy store file ' . $file);
+
+        return $value;
+    }
+
+    /**
+     * Moves a store file which cannot be read aside, so that it is not read
+     * again.  The file is never deleted.
+     *
+     * @param string $file the path of the store file
+     * @param string $reason why the file cannot be read
+     * @return void
+     */
+    protected function quarantine(string $file, string $reason): void {
+        $target = $file . self::CORRUPT_SUFFIX . gmdate('Y-m-d\THis\Z');
+
+        if (@rename($file, $target)) {
+            $this->logger->log(LogLevel::CRITICAL, 'Store file ' . $file . ' cannot be read and has been renamed to ' . $target . ': ' . $reason);
+        } else {
+            $this->logger->log(LogLevel::CRITICAL, 'Store file ' . $file . ' cannot be read and cannot be renamed aside: ' . $reason);
+        }
+    }
+
+    /**
+     * Writes a file with a lock using FatFree Framework's mutex function.
+     *
+     * @param string $file the path of the store file
+     * @param string $contents the file contents to write
+     * @return void
+     * @throws StoreException if the value cannot be written
+     */
+    protected function rawWrite(string $file, string $contents): void {
+        $f3 = Base::instance();
         
-    }
-
-    /**
-     * Saves a key-value item.
-     *
-     * @param string $type the item type
-     * @param string $name the name of the key-value item to save
-     * @param mixed $value the value of the key-value item
-     * @return void
-     */
-    protected function writeKeyValue($type, $name, $value) {
-        if (!$this->isValidName($name . '.' . $type)) {
-            throw new \UnexpectedValueException("Invalid name for filesystem store");
-        }
-
-        $f3 = Base::instance();
-        $file = $this->getKeyValueFile($type, $name);
-
-        $f3->mutex($file, function($f3, $file, $value) {
-            file_put_contents($file, $f3->serialize($value), LOCK_EX);
-        }, [ $f3, $file, $value ]);
-    }
-
-    /**
-     * Deletes a key-value item.
-     *
-     * @param string $type the item type
-     * @param string $name the name of the setting to delete
-     * @return void
-     */
-    protected function deleteKeyValue($type, $name) {
-        if (!$this->isValidName($name . '.' . $type)) {
-            throw new \UnexpectedValueException("Invalid name for filesystem store");
-        }
-
-        $f3 = Base::instance();
-        $file = $this->getKeyValueFile($type, $name);
-
-        $f3->mutex($file, function() use ($file) { unlink($file); });
+        $f3->mutex($file, function() use ($file, $contents) {
+            if (file_put_contents($file, $contents, LOCK_EX) != strlen($contents))
+                throw new StoreException('Cannot write file: ' . $file);
+            @chmod($file, self::FILE_MODE);
+        });
     }
 
     /**

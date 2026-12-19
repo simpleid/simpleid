@@ -25,17 +25,30 @@ namespace SimpleID\Store;
 use SimpleID\Util\Events\BaseEvent;
 
 /**
- * An event to collect data on stores supported by modules.
+ * An event to collect data for the store API, including defining
+ * item types and their stores.
  * 
- * This event is called by {@link StoreManager::initStores()}
+ * Item types based on objects implementing {@link Storable} must
+ * be registerd by handling this event.  Modules can add these item
+ * types by using the {@link addType()} method.
  * 
- * @phpstan-type _StoreInfo array{module: StoreInterface, weight: int, capabilities: int}
+ * A module can add a store for an item type by using the 
+ * {@link addStore()} method.
+ * 
+ * This event is called by {@link StoreManager::initStores()}.
+ * 
+ * @phpstan-import-type _StoreInfo from StoreManager
+ * @phpstan-import-type _MigrationCallable from Serializer
+ * @phpstan-import-type _TypeInfo from Serializer
  */
 class StoreCollectionEvent extends BaseEvent {
     public const DEFAULT_WEIGHT = 0;
     public const FALLBACK_WEIGHT = 100;
 
-    /** @var array<mixed> */
+    /** @var array<string, _TypeInfo> */
+    protected $types = [];
+
+    /** @var array<string, array<_StoreInfo>> */
     protected $stores = [];
 
     /**
@@ -66,6 +79,31 @@ class StoreCollectionEvent extends BaseEvent {
     }
 
     /**
+     * Registers an item type for the purpose of storing data.
+     * 
+     * If an item type is already registered, it is replaced.
+     *
+     * @param string $type the item type
+     * @param class-string<Storable>|array<class-string<Storable>> $classes the {@link Storable} classes
+     * (or their subclasses) which may be stored under this item type.
+     * @param int $version current the version of the data layout
+     * @param ?_MigrationCallable $migrate a callable that is called when the version of the
+     * stored data is lower than the current version
+     * @return void
+     */
+    public function addType(string $type, string|array $classes = [], int $version = 1, ?callable $migrate = null): void {
+        if ($version < 1) throw new \InvalidArgumentException('The version of a item type must be at least 1');
+
+        if (!is_array($classes)) $classes = [$classes];
+
+        $this->types[$type] = [
+            'version' => $version,
+            'expected_classes' => $classes,
+        ];
+        if ($migrate != null) $this->types[$type]['migrate'] = $migrate;
+    }
+
+    /**
      * Returns an ordered list of stores.
      * 
      * @return array<string, array<_StoreInfo>> a list of stores
@@ -76,6 +114,15 @@ class StoreCollectionEvent extends BaseEvent {
             uasort($this->stores[$type], fn($a, $b): int => $a['weight'] <=> $b['weight'] );
         }
         return $this->stores;
+    }
+
+    /**
+     * Returns the registered item types.
+     * 
+     * @return array<string, _TypeInfo> the item types, keyed by item type
+     */
+    public function getTypes(): array {
+        return $this->types;
     }
 }
 

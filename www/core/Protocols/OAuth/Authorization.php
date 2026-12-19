@@ -381,6 +381,38 @@ class Authorization implements Storable {
     }
 
     /**
+     * {@inheritdoc}
+     */
+    public function getStoreData(): array {
+        return [
+            'auth_state' => $this->auth_state,
+            'owner_ref' => $this->owner_ref,
+            'client_ref' => $this->client_ref,
+            'available_scope' => $this->available_scope,
+            'issue_refresh_token' => $this->issue_refresh_token,
+            'additional' => $this->additional,
+        ];
+    }
+
+    /**
+     * {@inheritdoc}
+     */
+    public static function fromStoreData(array $data): static {
+        $reflection = new \ReflectionClass(static::class);
+        /** @var static $authorization */
+        $authorization = $reflection->newInstanceWithoutConstructor();
+
+        $authorization->auth_state = (isset($data['auth_state']) && is_string($data['auth_state'])) ? $data['auth_state'] : '';
+        $authorization->owner_ref = (isset($data['owner_ref']) && is_string($data['owner_ref'])) ? $data['owner_ref'] : '';
+        $authorization->client_ref = (isset($data['client_ref']) && is_string($data['client_ref'])) ? $data['client_ref'] : '';
+        $authorization->available_scope = (isset($data['available_scope']) && is_array($data['available_scope'])) ? array_values($data['available_scope']) : [];
+        $authorization->issue_refresh_token = ($data['issue_refresh_token'] ?? true) === true;
+        $authorization->additional = (isset($data['additional']) && is_array($data['additional'])) ? $data['additional'] : [];
+
+        return $authorization;
+    }
+
+    /**
      * Builds a hash of the owner and client for identification
      * purposes
      *

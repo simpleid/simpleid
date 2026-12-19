@@ -22,6 +22,7 @@
 
 namespace SimpleID\Store\Filesystem;
 
+use \Base;
 use SimpleID\Store\StoreCollectionEvent;
 use SimpleID\Store\StoreInterface;
 
@@ -33,8 +34,12 @@ abstract class AbstractFilesystemStore implements StoreInterface {
     /** @var string */
     protected $dir;
 
+    /** @var \Psr\Log\LoggerInterface */
+    protected $logger;
+
     public function __construct(string $dir) {
         $this->dir = $dir;
+        $this->logger = Base::instance()->get('logger');
     }
 
     public function onStoreCollectionEvent(StoreCollectionEvent $event): void {

@@ -34,6 +34,12 @@ use Symfony\Component\Yaml\Tag\TaggedValue;
  * `SIMPLEID_SECURE_SECRET_FILE` environment variable.
  */
 final class SecureString implements \Stringable {
+    /**
+     * The tag which identifies a secure string in stored data, both in
+     * tagged values in JSON store documents and in YAML.
+     */
+    public const TAG = 'secure_string';
+
     /** @var string */
     private $ciphertext;
 
@@ -74,7 +80,7 @@ final class SecureString implements \Stringable {
      * @return TaggedValue the YAML tagged value
      */
     public function toYamlTaggedValue(): TaggedValue {
-        return new TaggedValue('secure_string', $this->ciphertext);
+        return new TaggedValue(self::TAG, $this->ciphertext);
     }
 
     /**
@@ -98,7 +104,7 @@ final class SecureString implements \Stringable {
     static public function getPlaintext($value): ?string {
         if ($value instanceof SecureString) {
             return $value->toPlaintext();
-        } elseif (($value instanceof TaggedValue) && ($value->getTag() == 'secure_string')) {
+        } elseif (($value instanceof TaggedValue) && ($value->getTag() == self::TAG)) {
             return (new SecureString($value->getValue()))->toPlaintext();
         } elseif (is_string($value)) {
             return $value;
