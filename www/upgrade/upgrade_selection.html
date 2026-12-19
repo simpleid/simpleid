@@ -9,7 +9,7 @@
     <true>
         <p>{{ @intl.upgrade.selection_click_continue | raw }}</p>
 
-        <form method="post" action="{{ @base_path }}upgrade/index.php/select">
+        <form method="post" action="{{ @base_path }}upgrade/index.php/apply">
             <input type="hidden" name="tk" value="{{ @tk }}" />
             <input type="hidden" name="upgid" value="{{ @upgid }}" />
             <input type="submit" value="{{ @intl.common.continue }}" />
