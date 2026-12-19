@@ -1,3 +1,12 @@
-"0.9.0": ["upgrade_config_inc_to_php", "upgrade_delete_token"]
-"0.7.0": ["upgrade_rp_to_store", "upgrade_token_to_store"]
-
+#
+# Upgrade configuration file.
+#
+# Example:
+#
+# core.store:                             # Component
+#   '0.9.0':                              # Target version (semver, does not have to match SimpleID version)
+#      - id: foo
+#        function: Module->fooFunction    # Function to call (in FatFree format)
+#        description: Foo                 # To be shown to the user
+#   '0.7.0':
+#      - function: def

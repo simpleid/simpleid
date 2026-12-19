@@ -42,7 +42,7 @@ class RememberMeAuthSchemeModule extends AuthSchemeModule {
      * 
      * @var string
      */
-    protected $cookie_name;
+    protected $cookie_name = null;
 
     /**
      * Run post-initialisation procedures.  This event is only called in the main
@@ -61,6 +61,7 @@ class RememberMeAuthSchemeModule extends AuthSchemeModule {
      * @return void
      */
     public function onNonInteractiveAuthEvent(NonInteractiveAuthEvent $event) {
+        if ($this->cookie_name == null) return;
         if (!$this->f3->exists('COOKIE.' . $this->cookie_name)) return;
        
         $cookie = $this->f3->get('COOKIE.' . $this->cookie_name);

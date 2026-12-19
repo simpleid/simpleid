@@ -8,6 +8,8 @@
 </check>
 
 <div class="upgrade--results">
-{{ @@results }}
+    <repeat group="{{ @results }}" value="{{ @result }}">
+        <p><strong>{{ @@result.id }}</strong> - {{ @@result.result }}</p>
+    </repeat>
 </div>
 </div>
