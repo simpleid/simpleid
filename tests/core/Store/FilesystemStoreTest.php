@@ -26,6 +26,7 @@ class FilesystemStoreTest extends TestCase {
 
     protected function setUp(): void {
         \Base::instance()->set('CACHE', true);
+        \Base::instance()->set('SERIALIZER', 'php');
         \Base::instance()->set('logger', new \Psr\Log\NullLogger());
         $_ENV['SIMPLEID_SECURE_SECRET'] = 'filesystem-store-test-secret';
 
