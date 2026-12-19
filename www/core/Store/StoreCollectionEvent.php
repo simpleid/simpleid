@@ -37,14 +37,15 @@ use SimpleID\Util\Events\BaseEvent;
  * 
  * This event is called by {@link StoreManager::initStores()}.
  * 
- * @phpstan-type _StoreInfo array{module: StoreInterface, weight: int, capabilities: int}
- * @phpstan-type _TypeInfo array{version: int, expected_classes: array<class-string<Storable>>}
+ * @phpstan-import-type _StoreInfo from StoreManager
+ * @phpstan-import-type _MigrationCallable from Serializer
+ * @phpstan-import-type _TypeInfo from Serializer
  */
 class StoreCollectionEvent extends BaseEvent {
     public const DEFAULT_WEIGHT = 0;
     public const FALLBACK_WEIGHT = 100;
 
-    /** @var array<string, StoreType> */
+    /** @var array<string, _TypeInfo> */
     protected $types = [];
 
     /** @var array<string, array<_StoreInfo>> */
@@ -83,18 +84,23 @@ class StoreCollectionEvent extends BaseEvent {
      * If an item type is already registered, it is replaced.
      *
      * @param string $type the item type
-     * @param int $version current the version of the data layout
-     * @param array<class-string<Storable>> $classes the {@link Storable} classes
+     * @param class-string<Storable>|array<class-string<Storable>> $classes the {@link Storable} classes
      * (or their subclasses) which may be stored under this item type.
+     * @param int $version current the version of the data layout
+     * @param ?_MigrationCallable $migrate a callable that is called when the version of the
+     * stored data is lower than the current version
      * @return void
      */
-    public function addType(string $type, int $version = 1, array $classes = []): void {
+    public function addType(string $type, string|array $classes = [], int $version = 1, ?callable $migrate = null): void {
         if ($version < 1) throw new \InvalidArgumentException('The version of a item type must be at least 1');
+
+        if (!is_array($classes)) $classes = [$classes];
 
         $this->types[$type] = [
             'version' => $version,
-            'expected_classes' => $classes
+            'expected_classes' => $classes,
         ];
+        if ($migrate != null) $this->types[$type]['migrate'] = $migrate;
     }
 
     /**
@@ -113,7 +119,7 @@ class StoreCollectionEvent extends BaseEvent {
     /**
      * Returns the registered item types.
      * 
-     * @return array<string, StoreType> the item types, keyed by item type
+     * @return array<string, _TypeInfo> the item types, keyed by item type
      */
     public function getTypes(): array {
         return $this->types;
