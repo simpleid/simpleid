@@ -59,18 +59,24 @@ $f3->set('URI', preg_replace('!/index\\.php!', '', $f3->get('URI')));
 
 $mgr = SimpleID\ModuleManager::instance();
 $store = SimpleID\Store\StoreManager::instance();
+$listeners = \Listeners::instance();
 
 $upgrade_modules = [
     'SimpleID\Upgrade\UpgradeModule',
     'SimpleID\Store\DefaultStoreModule',
 ];
-foreach ($upgrade_modules as $module) $mgr->loadModule($module);
 
 $config = $f3->get('config');
-foreach ($config['modules'] as $module) $mgr->loadModule($module);
+$upgrade_modules += $config['modules'];
+
+foreach ($upgrade_modules as $module) {
+    $mgr->loadModule($module);
+    $listeners->map($module);
+}
 
 SimpleID\Upgrade\UpgradeModule::init($f3); // We call this directly instead of initModules();
 $store->initStores();
 
+$f3->set('PATH', preg_replace('|^/index.php|', '', $f3->get('PATH')));
 $f3->run();
 ?>

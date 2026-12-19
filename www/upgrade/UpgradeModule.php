@@ -30,7 +30,7 @@ use SimpleID\ModuleManager;
 use SimpleID\Auth\AuthManager;
 use SimpleID\Crypt\Random;
 use SimpleID\Store\StoreManager;
-use SimpleID\Util\SecurityToken;
+use SimpleID\Crypt\SecurityToken;
 use SimpleID\Util\Events\BaseDataCollectionEvent;
 use SimpleID\Util\UI\Template;
 
@@ -134,6 +134,8 @@ class UpgradeModule extends Module {
             return;
         }
 
+        $tpl = Template::instance();
+
         $step = $token->generate([ 'upgid' => $this->f3->get('POST.upgid'), 'step' => 0 ], SecurityToken::OPTION_BIND_SESSION);
         $this->f3->set('step', $step);
 
@@ -213,6 +215,7 @@ class UpgradeModule extends Module {
     function complete() {
         global $upgrade_access_check;
         
+        $tpl = Template::instance();
         $cache = \Cache::instance();
 
         $token = new SecurityToken();
@@ -304,12 +307,12 @@ class UpgradeModule extends Module {
      * @see SimpleID\API\ModuleHooks::upgradeListHook()
      */
     protected function getUpgradeList($version = NULL) {
-        $mgr = ModuleManager::instance();
+        /*$mgr = ModuleManager::instance();
 
         $listeners = \Listeners::instance();
         foreach ($mgr->getModules() as $name => $module) {
             $listeners->map($module);
-        }
+        }*/
 
         $event = new BaseDataCollectionEvent('upgrade_list', BaseDataCollectionEvent::MERGE_RECURSIVE);
         \Events::instance()->dispatch($event);
@@ -334,7 +337,7 @@ class UpgradeModule extends Module {
     }
 
     public function onUpgradeList(BaseDataCollectionEvent $event) {
-        $event->addResults(Yaml::parseFile(__DIR__ . '/upgrade.yml'));
+        $event->addResult(Yaml::parseFile(__DIR__ . '/upgrade.yml'));
     }
 }
 
