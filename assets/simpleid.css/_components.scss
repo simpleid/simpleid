@@ -445,7 +445,7 @@ $messagebox-sizes: (
 
 .upgrade--error {
   @extend .message;
-  display: none;
+  //display: none;
 }
 .upgrade--error p { line-height: 1; }
 

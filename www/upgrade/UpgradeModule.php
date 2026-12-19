@@ -39,6 +39,10 @@ use SimpleID\Util\UI\Template;
  *
  * This script performs various upgrades to SimpleID's storage backend, which
  * are required for different versions of SimpleID.
+ * 
+ * @phpstan-type _UpgradeItem array{id: string, function: string, params?: list<mixed>, hidden?: bool, description?: string, result?: string, error_description?: string}
+ * @phpstan-type _UpgradeList array<string, array<_UpgradeItem>>
+ * @phpstan-type _UpgradeListCache array{list: array<_UpgradeItem>}
  */
 class UpgradeModule extends Module {
     static function init($f3) {
@@ -106,15 +110,31 @@ class UpgradeModule extends Module {
         if (count($list) != 0) {
             $rand = new Random();
 
+            $this->f3->set('tk', $token->generate('upgrade_selection', SecurityToken::OPTION_BIND_SESSION));
+
+            $flattened_list = [];
+            $display_list = [];
+            foreach ($list as $component => $upgrades) {
+                foreach ($upgrades as $upgrade) {
+                    $flattened_list[] = $upgrade;
+
+                    if (isset($upgrade['hidden']) && $upgrade['hidden']) continue;
+                    $display_upgrade = [
+                        'component' => $component,
+                        'id' => isset($upgrade['id']) ? $upgrade['id'] : $upgrade['function']
+                    ];
+                    if (isset($upgrade['description'])) $display_upgrade['description'] = $upgrade['description'];
+
+                    $display_list[] = $display_upgrade;
+                }
+            }
+
             $upgid = $rand->id();
-            $cache->set($upgid . '.upgrade', [ 'list' => $list, 'results' => '' ]);
+            $cache->set($upgid . '.upgrade', [ 'list' => $flattened_list ]);
             $this->f3->set('upgid', $upgid);
 
-            $this->f3->set('tk', $token->generate('upgrade_selection', SecurityToken::OPTION_BIND_SESSION));
+            $this->f3->set('display_list', $display_list);
         }
-        
-        $this->f3->set('original_version', $this->getVersion());
-        $this->f3->set('this_version', SIMPLEID_VERSION);
         
         $this->f3->set('title', $this->f3->get('intl.upgrade.upgrade_title'));
         $this->f3->set('page_class', 'is-dialog-page');
@@ -177,11 +197,14 @@ class UpgradeModule extends Module {
         }
 
         $upgid = $payload['upgid'];
+
+        /** @var int $step */
         $step = $payload['step'];
 
-        $upgrade = $cache->get($payload['upgid'] . '.upgrade');
+        /** @var _UpgradeListCache|false $upgrades */
+        $upgrades = $cache->get($payload['upgid'] . '.upgrade');
 
-        if ($upgrade === false) {
+        if ($upgrades === false) {
             $this->f3->status(500);
             print json_encode([
                 'status' => 'error',
@@ -191,11 +214,26 @@ class UpgradeModule extends Module {
             return;
         }
 
-        $function = $upgrade['list'][$step];
-        $upgrade['results'] .= $this->f3->call($function);
+        $upgrade = $upgrades['list'][$step]; bdump($upgrades);
+        $function = $upgrade['function'];
+        $params = (isset($upgrade['params'])) ? $upgrade['params'] : [];
+
+        try {
+            $upgrades['list'][$step]['result'] = $this->f3->call($function, $params);    
+        } catch (\Throwable $e) {
+            $this->f3->status(500);
+            print json_encode([
+                'status' => 'error',
+                'error' => 'upgrade_error',
+                'error_description' => $e->getMessage()
+            ]);
+            return;
+        }
+
+        $cache->set($upgid . '.upgrade', $upgrades);
         
         $next = $token->generate([ 'upgid' => $upgid, 'step' => $step + 1 ], SecurityToken::OPTION_BIND_SESSION);
-        if ($step < count($upgrade['list']) - 1) {
+        if ($step < count($upgrades['list']) - 1) {
             print json_encode([
                 'status' => 'next',
                 'next' => $next,
@@ -232,14 +270,23 @@ class UpgradeModule extends Module {
 
         $upgid = $payload['upgid'];
         
-        $upgrade = $cache->get($upgid . '.upgrade');
+        /** @var _UpgradeListCache|false $upgrades */
+        $upgrades = $cache->get($upgid . '.upgrade');
         $cache->reset('.upgrade');
 
-        if ($upgrade === false) {
-            $this->fatalError($this->f3->get('intl.upgrade.upgrade_not_found'));
+        if ($upgrades === false) {
+            return $this->fatalError($this->f3->get('intl.upgrade.upgrade_not_found'));
         }
 
-        $this->f3->set('results', $upgrade['results']);
+        $results = [];
+        foreach ($upgrades['list'] as $upgrade) {
+            $results[] = [ 
+                'id' => isset($upgrade['id']) ? $upgrade['id'] : $upgrade['function'],
+                'result' => $upgrade['result']
+            ];
+        }
+
+        $this->f3->set('results', $results);
                 
         $this->f3->set('title', $this->f3->get('intl.upgrade.upgrade_title'));
         $this->f3->set('page_class', 'is-dialog-page');
@@ -264,16 +311,20 @@ class UpgradeModule extends Module {
     }
 
     /**
-     * Detects the current installed version of SimpleID
+     * Detects the currently installed version of SimpleID components.
      *
-     * The current installed version of SimpleID is taken from the `version`
-     * application setting.
+     * These are taken from the `version` application setting.
      *
-     * @return string the detected version
+     * @return array<string, string> an array of component names and
+     * version numbers
      */
-    protected function getVersion() {
+    protected function getVersions() {
         $store = StoreManager::instance();
-        return $store->getSetting('version') ? : SIMPLEID_VERSION;
+        $versions = $store->getSetting('version');
+        if ($versions == null) {
+            return [ 'core' => SIMPLEID_VERSION ];
+        }
+        return $versions;
     }
 
     /**
@@ -299,39 +350,44 @@ class UpgradeModule extends Module {
      * merges all the upgrade function names of the version between the current
      * installed version and the upgraded version.
      *
-     * @param string $version the version of SimpleID to upgrade from, calls
-     * {@link getVersion()} if not specified
-     * @return array an array of strings, containing the list of upgrade functions
+     * @return _UpgradeList an array of strings, containing the list of upgrade functions
      * to call.  The functions should be called in the same order as they appear
      * in this array
-     * @see SimpleID\API\ModuleHooks::upgradeListHook()
      */
-    protected function getUpgradeList($version = NULL) {
-        /*$mgr = ModuleManager::instance();
-
-        $listeners = \Listeners::instance();
-        foreach ($mgr->getModules() as $name => $module) {
-            $listeners->map($module);
-        }*/
-
+    protected function getUpgradeList(): array {
         $event = new BaseDataCollectionEvent('upgrade_list', BaseDataCollectionEvent::MERGE_RECURSIVE);
         \Events::instance()->dispatch($event);
         $upgrade_data = $event->getResults();
 
-        if ($version == NULL) $version = $this->getVersion();
+        $current_versions = $this->getVersions();
+
+        /** @var _UpgradeList $list */
         $list = [];
-        
-        // Sorts versions from newest to oldest
-        $versions = array_keys($upgrade_data);
-        $versions = Semver::rsort($versions);
-        
-        foreach ($versions as $upgrade_version) {
-            if (Comparator::lessThan($version, $upgrade_version)) {
-                $list = array_merge($list, $upgrade_data[$upgrade_version]);
+
+        foreach($upgrade_data as $component => $upgrades) {
+            // Sorts versions from oldest to newest
+            $target_versions = array_keys($upgrades);
+            $target_versions = Semver::sort($target_versions);
+            $latest_version = null;
+
+            if (!isset($current_versions[$component])) $current_versions[$component] = '0.0';
+
+            foreach ($target_versions as $target_version) {
+                if (Comparator::lessThan($current_versions[$component], $target_version)) {
+                    if (!isset($list[$component])) $list[$component] = [];
+                    $list[$component] = array_merge($list[$component], $upgrades[$target_version]);
+                    $latest_version = $target_version;
+                }
+            }
+
+            if (isset($list[$component])) {
+                $list[$component][] = [
+                    'function' => 'SimpleID\Upgrade->setVersion',
+                    'params' => [ $component, $latest_version ],
+                    'hidden' => true
+                ];
             }
         }
-        
-        if (Comparator::lessThan($version, SIMPLEID_VERSION)) $list[] = 'SimpleID\Upgrade->setVersion';
         
         return $list;
     }

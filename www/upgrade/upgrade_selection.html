@@ -1,12 +1,32 @@
 <div class="narrative">
-<p>{{ @intl.upgrade.version_detected }}</p>
-
-<p>{{ @intl.upgrade.original_version_label }}: <strong class="upgrade--version is-original-version">{{ @original_version }}</strong></p>
-
-<p>{{ @intl.upgrade.this_version_label }}: <strong class="upgrade--version is-this-version">{{ @this_version }}</strong></p>
+<p>{{ @intl.upgrade.selection_detected }}</p>
 
 <check if="{{ @@upgid }}">
     <true>
+
+        <p><strong>{{ @display_list | count }}</strong> updates are required.</p>
+
+    <div class="upgrade-list info-pane" x-data="{ expanded: false }">
+        <button class="upgrade-list--heading info-pane--heading" @click.prevent="expanded = !expanded">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-chevron-down"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            <span>{{ @intl.common.more_info }}</span>
+        </button>
+        <div class="upgrade-list--details info-pane--details narrative" x-show="expanded" x-collapse>
+            <table class="table-list">
+                <repeat group="{{ @display_list }}" value="{{ @display_upgrade }}" counter="{{ @idx }}">
+                    <tr class="table-list-item <check if="{{ @idx == 1 }}">u-first</check>">
+                        <td>{{ @display_upgrade.component }}</td>
+                        <td>
+                            <div class="table-list-item--heading"><strong>{{ @display_upgrade.id }}</strong></div>
+                            <div class="table-list-item--body">{{ @@display_upgrade.description }}</div>
+                        </td>
+                    </tr>
+                </repeat>
+            </table>
+        </div>
+    </div>
+
+
         <p>{{ @intl.upgrade.selection_click_continue | raw }}</p>
 
         <form method="post" action="{{ @base_path }}upgrade/index.php/apply">
