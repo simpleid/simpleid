@@ -24,6 +24,15 @@ namespace SimpleID\Store;
 /**
  * Interface representing an item that can be stored using
  * {@link StoreManager}.
+ * 
+ * An item that can be stored using StoreManager must provide the following:
+ * 
+ * 1. The *item type* returned by {@link getStoreType()}. The item type
+ *    must be registered with StoreManager.
+ * 2. The *item ID*, which must be unique among items with the same type.
+ * 3. The *item data*, the data which is to be stored.
+ *
+ * When the item is loaded, the object is rebuilt by {@link fromStoreData()}.
  */
 interface Storable {
     /**
@@ -52,6 +61,30 @@ interface Storable {
      * @return void
      */
     public function setStoreID($id);
+
+    /**
+     * Returns a representation of the data for this item to be stored.
+     * 
+     * The representation must be an array which can be JSON encoded.
+     *
+     * @return array<string, mixed> the data to be stored
+     */
+    public function getStoreData(): array;
+
+    /**
+     * Creates an item from data previously provided by
+     * {@link getStoreData()}.
+     *
+     * This method is the only way a storable object is created from data
+     * read from the store.  It must not rely on any state other than $data,
+     * and it should not call the constructor of the class: subclasses may
+     * have constructors which require arguments that are not part of the
+     * stored data.
+     *
+     * @param array<string, mixed> $data the persisted data
+     * @return static the item
+     */
+    public static function fromStoreData(array $data): static;
 }
 
 ?>

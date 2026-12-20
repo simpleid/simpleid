@@ -71,7 +71,12 @@ $upgrade_modules += $config['modules'];
 
 foreach ($upgrade_modules as $module) {
     $mgr->loadModule($module);
-    $listeners->map($module);
+}
+
+// Module constructors may load additional modules, so $upgrade_modules
+// is not a complete list
+foreach ($mgr->getModules() as $module) {
+    $listeners->map($mgr->getModule($module));
 }
 
 SimpleID\Upgrade\UpgradeModule::init($f3); // We call this directly instead of initModules();

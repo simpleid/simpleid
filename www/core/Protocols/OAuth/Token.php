@@ -375,6 +375,8 @@ abstract class Token {
         $ref = [];
 
         $store = StoreManager::instance();
+
+        /** @var array<string> $scope_map */
         $scope_map = $store->getSetting('oauth_scope', []);
 
         foreach ($scope as $item) {
@@ -402,6 +404,7 @@ abstract class Token {
         $scope = [];
 
         $store = StoreManager::instance();
+        /** @var array<string> $scope_map */
         $scope_map = $store->getSetting('oauth_scope', []);
 
         $refs = explode(' ', $ref);
@@ -422,7 +425,9 @@ abstract class Token {
      */
     static function getScopeRefMap() {
         $store = StoreManager::instance();
-        return $store->getSetting('oauth_scope', []);
+        /** @var array<string> $scope_map */
+        $scope_map = $store->getSetting('oauth_scope', []);
+        return $scope_map;
     }
 }
 

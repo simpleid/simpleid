@@ -23,6 +23,7 @@
 namespace SimpleID\Protocols\OpenID;
 
 use SimpleID\Protocols\XRDS\XRDSDiscovery;
+use SimpleID\Protocols\XRDS\XRDSServices;
 use SimpleID\Models\Client;
 
 /**
@@ -141,6 +142,44 @@ class RelyingParty extends Client {
 
     public function setStoreID($id) {
         $this->store_id = $id;
+    }
+
+    /**
+     * Returns the data of this relying party to be stored.
+     *
+     * The discovered XRDS services, which are held as an {@link XRDSServices}
+     * object, are converted to an array.
+     *
+     * @return array<string, mixed> the data to be stored
+     */
+    public function getStoreData(): array {
+        $data = parent::getStoreData();
+
+        $services = $data['container']['openid']['services'] ?? null;
+        if ($services instanceof XRDSServices) {
+            $data['container']['openid']['services'] = $services->toArray();
+        }
+
+        return $data;
+    }
+
+    /**
+     * Creates a relying party from data previously stored with
+     * {@link getStoreData()}.
+     *
+     * The services found by discovery are rebuilt as an {@link XRDSServices}
+     * object.
+     *
+     * @param array<string, mixed> $data the stored data
+     * @return static the relying party
+     */
+    public static function fromStoreData(array $data): static {
+        $client = parent::fromStoreData($data);
+
+        $services = $client->container['openid']['services'] ?? null;
+        if (is_array($services)) $client->set('openid.services', new XRDSServices($services));
+
+        return $client;
     }
 
     public function getDisplayName() {

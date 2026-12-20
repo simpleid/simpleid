@@ -26,8 +26,11 @@ use \Base;
 use \Prefab;
 use SimpleID\Crypt\Random;
 use SimpleID\Crypt\SecureString;
-use SimpleID\ModuleManager;
+use SimpleID\Models\Client;
 use SimpleID\Models\User;
+use SimpleID\Protocols\Connect\ConnectDynamicClient;
+use SimpleID\Protocols\OAuth\OAuthDynamicClient;
+use SimpleID\Protocols\OpenID\RelyingParty;
 
 /**
  * Singleton class that manages data storage.
@@ -73,8 +76,10 @@ use SimpleID\Models\User;
  * Data can be loaded and saved using the methods `loadXX()`, `saveXX()`
  * `deleteXX()`, where XX is the item type in camel case.  These
  * are implemented using the magic method {@link __call()}, which
- * calls {@link load()}, {@link save()} and {@link delete()}.
- *
+ * calls {@link load()}, {@link save()} and {@link delete()}.  Plain
+ * values (scalars and arrays) are loaded and saved using {@link get()}
+ * and {@link set()}.
+ * 
  * ## Special cases
  *
  * - **Users.**  User data are split across two stores: user:read/write
@@ -93,16 +98,16 @@ use SimpleID\Models\User;
  * @method void deleteAuth(Storable $item)
  * @method void saveClient(Storable $item)
  * 
- * @phpstan-import-type _StoreInfo from StoreCollectionEvent
+ * @phpstan-type _StoreInfo array{module: StoreInterface, weight: int, capabilities: int}
  */
 class StoreManager extends Prefab {
     /** @var array<string, array<_StoreInfo>> a mapping between the identifier of a store and its store module */
     protected $stores = [];
 
-    /** @var bool */
+    /** @var bool whether {@link initStores()} has been called successfully */
     private $has_inited = false;
 
-    /** @var array<string, Storable> */
+    /** @var array<string, mixed> items and values loaded in this request */
     private $cache = [];
 
     public const CAPABILITY_DIRECTORY = 0b1;
@@ -123,10 +128,19 @@ class StoreManager extends Prefab {
      * @return void
      */
     public function initStores() {
+        $serializer = Serializer::instance();
+        // Register builtin types
+        $serializer->registerStorableTypes([
+            'user_cfg' => ['version' => 1, 'expected_classes' => [User::class]],
+            'client' => ['version' => 1, 'expected_classes' => [Client::class, RelyingParty::class, OAuthDynamicClient::class, ConnectDynamicClient::class]],
+        ]);
+
         $event = new StoreCollectionEvent();
         \Events::instance()->dispatch($event);
 
         $this->stores = $event->getStores();
+        $serializer->registerStorableTypes($event->getTypes());
+
         $this->has_inited = true;
 
         if (!$this->hasStore('user', self::CAPABILITY_DIRECTORY))
@@ -169,76 +183,78 @@ class StoreManager extends Prefab {
     }
 
     /**
-     * Loads generic item data for a specified item ID.
+     * Loads an item for a specified item ID.
      *
      * The item ID must exist.  You should check whether the item ID exists with
      * the {@link exists()} function
      *
      * @param string $type the item type
      * @param string $id the identifier of the item to load
-     * @return Storable|null data for the specified item
+     * @return mixed the item, or null if no item is stored
+     * @throws StoreException if the data stored for the item is not a storable object
      */
-    public function load($type, $id) {
+    public function load(string $type, string $id): mixed {
         $cache_name = $type . ':' . $id;
-        $storable = null;
+        if (isset($this->cache[$cache_name])) return $this->cache[$cache_name];
 
-        if (!isset($this->cache[$cache_name])) {
-            $stores = $this->getStores($type, self::CAPABILITY_READ);
-            foreach ($stores as $store) {
-                $storable = $store->read($type, $id);
-                if ($storable != null) continue;
-            }
-
-            if ($storable == null) return null;
-
-            $storable->setStoreID($id);
-
-            $this->cache[$cache_name] = $storable;
+        $value = null;
+        $stores = $this->getStores($type, self::CAPABILITY_READ);
+        foreach ($stores as $store) {
+            $value = $store->read($type, $id);
+            if ($value != null) continue;
         }
-        
-        return $this->cache[$cache_name];
+
+        if ($value === null) return null;
+
+        if ($value instanceof Storable) $value->setStoreID($id);
+        $this->cache[$cache_name] = $value;
+
+        return $value;
     }
 
     /**
-     * Saves item data.
-     *
+     * Writes a value to every store which can write the item type.
+     * 
      * This data is stored in the store file.
      *
      * @param string $type the item type
-     * @param Storable $item the item to save
+     * @param Storable|string $id the item to save, the identifier of the item
+     * @param mixed $value the value to write
      * @return void
-     *
-     * @since 0.7
      */
-    public function save($type, $item) {
-        $this->cache[$type . ':' . $item->getStoreID()] = $item;
+    public function save(string $type, Storable|string $id, mixed $value = null): void {
+        if ($id instanceof Storable) {
+            $value = $id;
+            $id = $value->getStoreID();
+        }
+
+        $this->cache[$type . ':' . $id] = $value;
 
         /** @var array<WriteableStoreInterface> $stores */
         $stores = $this->getStores($type, self::CAPABILITY_WRITE_ANY);
 
         foreach ($stores as $store) {
-            $store->write($type, $item->getStoreID(), $item);
+            $store->write($type, $id, $value);
         }
     }
 
     /**
      * Deletes item data.
      *
-     * This data is stored in the store file.
-     *
      * @param string $type the item type
-     * @param Storable $item the item to delete
+     * @param Storable|string $id the item to delete, or the identifier of the item to delete
      * @return void
      */
-    public function delete($type, $item) {
-        $cache_name = $type . ':' . $item->getStoreID();
-        if (isset($this->cache[$cache_name])) unset($this->cache[$cache_name]);
+    public function delete(string $type, Storable|string $id): void {
+        if ($id instanceof Storable) $id = $id->getStoreID();
+
+        unset($this->cache[$type . ':' . $id]);
 
         /** @var array<WriteableStoreInterface> $stores */
         $stores = $this->getStores($type, self::CAPABILITY_WRITE_ANY);
-        
+
         foreach ($stores as $store) {
-            $store->delete($type, $item->getStoreID());
+            $store->delete($type, $id);
         }
     }
 
@@ -330,44 +346,23 @@ class StoreManager extends Prefab {
      *
      * @param string $name the name of the setting to return
      * @param mixed $default the default value to use if this variable has never been set
-     * @return mixed the value of the setting
+     * @return scalar|array<mixed>|SecureString the value of the setting
      */
     public function getSetting($name, $default = NULL) {
-        $cache_name = 'setting:' . $name;
-        $setting = null;
-
-        if (!isset($this->cache[$cache_name])) {
-            $stores = $this->getStores('keyvalue', self::CAPABILITY_READ);
-
-            foreach ($stores as $store) {
-                if (!$store->exists('setting', $name)) continue;
-                $setting = $store->read('setting', $name);
-            }
-
-            if ($setting === null) return $default;
-
-            $this->cache[$cache_name] = $setting;
-        }
-        
-        return $this->cache[$cache_name];
+        $value = $this->load('setting', $name);
+        if ($value == null) $value = $default;
+        return $value;
     }
 
     /**
      * Saves an application setting.
      *
      * @param string $name the name of the setting to save
-     * @param mixed $value the value of the setting
+     * @param scalar|array<mixed>|SecureString $value the value of the setting
      * @return void
      */
     public function setSetting($name, $value) {
-        $this->cache['setting:' . $name] = $value;
-
-        /** @var array<WriteableStoreInterface> $stores */
-        $stores = $this->getStores('keyvalue', self::CAPABILITY_WRITE_ANY);
-
-        foreach ($stores as $store) {
-            $store->write('setting', $name, $value);
-        }
+        $this->save('setting', $name, $value);
     }
 
     /**
@@ -377,15 +372,7 @@ class StoreManager extends Prefab {
      * @return void
      */
     public function deleteSetting($name) {
-        $cache_name = 'setting:' . $name;
-        if (isset($this->cache[$cache_name])) unset($this->cache[$cache_name]);
-
-        /** @var array<WriteableStoreInterface> $stores */
-        $stores = $this->getStores('keyvalue', self::CAPABILITY_WRITE_ANY);
-
-        foreach ($stores as $store) {
-            $store->delete('setting', $name);
-        }
+        $this->delete('setting', $name);
     }
 
     /**

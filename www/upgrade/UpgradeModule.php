@@ -214,7 +214,7 @@ class UpgradeModule extends Module {
             return;
         }
 
-        $upgrade = $upgrades['list'][$step]; bdump($upgrades);
+        $upgrade = $upgrades['list'][$step];
         $function = $upgrade['function'];
         $params = (isset($upgrade['params'])) ? $upgrade['params'] : [];
 
@@ -237,7 +237,7 @@ class UpgradeModule extends Module {
             print json_encode([
                 'status' => 'next',
                 'next' => $next,
-                'progress' => $this->f3->format('{0,number,percent}', ($step + 1) / count($upgrade['list']))
+                'progress' => $this->f3->format('{0,number,percent}', ($step + 1) / count($upgrades['list']))
             ]);
         } else {
             print json_encode([
@@ -262,7 +262,7 @@ class UpgradeModule extends Module {
             return;
         }
 
-        $payload = $token->getPayload($this->f3->get('POST.step'));
+        $payload = $token->getPayload($this->f3->get('GET.tk'));
         if ($payload == null) {
             $this->fatalError($this->f3->get('intl.common.invalid_tk'), 401);
             return;
@@ -320,25 +320,32 @@ class UpgradeModule extends Module {
      */
     protected function getVersions() {
         $store = StoreManager::instance();
+
+        /** @var array<string, string>|string|null $versions */
         $versions = $store->getSetting('version');
         if ($versions == null) {
             return [ 'core' => SIMPLEID_VERSION ];
+        } elseif (is_string($versions)) {
+            return [ 'core' => $versions ];
         }
         return $versions;
     }
 
     /**
-     * Sets the current version of SimpleID.
+     * Sets the current version of a component.
      *
-     * This function sets the version application setting via {@link \SimpleID\Store\StoreManager::setSetting()}.
-     * A specific version can be specified, or it can be taken from {@link SIMPLEID_VERSION}.
-     *
+     * @param string $component the component to set the version for
      * @param string $version the version to set
+     * @return string
      */
-    public function setVersion($version = NULL) {
+    public function setVersion($component, $version) {
         $store = StoreManager::instance();
-        if ($version == NULL) $version = SIMPLEID_VERSION;
-        $store->setSetting('version', $version);
+
+        $versions = $this->getVersions();
+        $versions[$component] = $version;
+
+        $store->setSetting('version', $versions);
+        return "Updated version of $component to $version";
     }
 
     /**
@@ -368,7 +375,6 @@ class UpgradeModule extends Module {
             // Sorts versions from oldest to newest
             $target_versions = array_keys($upgrades);
             $target_versions = Semver::sort($target_versions);
-            $latest_version = null;
 
             if (!isset($current_versions[$component])) $current_versions[$component] = '0.0';
 
@@ -376,16 +382,13 @@ class UpgradeModule extends Module {
                 if (Comparator::lessThan($current_versions[$component], $target_version)) {
                     if (!isset($list[$component])) $list[$component] = [];
                     $list[$component] = array_merge($list[$component], $upgrades[$target_version]);
-                    $latest_version = $target_version;
+                    
+                    $list[$component][] = [
+                        'function' => 'SimpleID\Upgrade\UpgradeModule->setVersion',
+                        'params' => [ $component, $target_version ],
+                        'hidden' => true
+                    ];
                 }
-            }
-
-            if (isset($list[$component])) {
-                $list[$component][] = [
-                    'function' => 'SimpleID\Upgrade->setVersion',
-                    'params' => [ $component, $latest_version ],
-                    'hidden' => true
-                ];
             }
         }
         

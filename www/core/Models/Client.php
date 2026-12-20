@@ -103,6 +103,29 @@ class Client extends MultiSourceArrayWrapper implements Storable {
     public function setStoreID($id) {
         $this->cid = $id;
     }
+
+    /**
+     * {@inheritdoc}
+     */
+    public function getStoreData(): array {
+        return [
+            'container' => $this->toArray(false),
+            'dynamic' => $this->dynamic,
+        ];
+    }
+
+    /**
+     * {@inheritdoc}
+     */
+    public static function fromStoreData(array $data): static {
+        /** @var static $client */
+        $client = (new \ReflectionClass(static::class))->newInstanceWithoutConstructor();
+
+        $client->dynamic = ($data['dynamic'] ?? false) === true;
+        $client->loadData((isset($data['container']) && is_array($data['container'])) ? $data['container'] : []);
+
+        return $client;
+    }
 }
 
 ?>

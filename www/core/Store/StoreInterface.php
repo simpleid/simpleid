@@ -25,6 +25,12 @@ namespace SimpleID\Store;
 /**
  * An interface for stores that supports finding and reading store items.
  * 
+ * Items that can be stored include PHP scalars and arrays,
+ * {@link \SimpleID\Crypt\SecureString SecureString}, and objects that
+ * implement the {@link Storable} interface where its item type has been
+ * registered. Items must be able to be encoded in JSON, either natively
+ * or via the {@link Storable::getStoreData()} method.
+ * 
  * If a store also supports writing items, it should implement the
  * {@link WritableStore} interface.
  */
@@ -56,8 +62,8 @@ interface StoreInterface {
      *
      * @param string $type the item type
      * @param string $id the item identifier
-     * @return Storable|null the item or null if no item matches the
-     * specified criteria
+     * @return Storable|\SimpleID\Crypt\SecureString|array<mixed>|scalar|null the item or null if no item is stored
+     * under the identifier
      */
     public function read($type, $id);
 

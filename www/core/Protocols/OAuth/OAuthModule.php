@@ -32,6 +32,7 @@ use SimpleID\Base\RequestState;
 use SimpleID\Crypt\SecurityToken;
 use SimpleID\Protocols\ProtocolResult;
 use SimpleID\Protocols\ProtocolResultEvent;
+use SimpleID\Store\StoreCollectionEvent;
 use SimpleID\Store\StoreManager;
 use SimpleID\Util\Events\GenericStoppableEvent;
 use SimpleID\Util\Events\BaseDataCollectionEvent;
@@ -955,6 +956,15 @@ class OAuthModule extends Module implements ProtocolResult {
             $authorization->revokeAllTokens();
             $store->deleteAuth($authorization);
         }
+    }
+
+
+    /**
+     * @see SimpleID\Store\StoreManager::initStores();
+     * @return void
+     */
+    public function onStoreCollectionEvent(StoreCollectionEvent $event) {
+        $event->addType('auth', Authorization::class);
     }
 
     /**
