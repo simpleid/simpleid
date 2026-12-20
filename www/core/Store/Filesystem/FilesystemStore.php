@@ -24,6 +24,7 @@ namespace SimpleID\Store\Filesystem;
 
 use \Base;
 use Psr\Log\LogLevel;
+use SimpleID\Crypt\SecureString;
 use SimpleID\Store\StoreException;
 use SimpleID\Store\Serializer;
 use SimpleID\Store\WriteableStoreInterface;
@@ -281,7 +282,7 @@ class FilesystemStore extends AbstractFilesystemStore implements WriteableStoreI
         $serializer = Serializer::instance();
 
         try {
-            $value = unserialize($raw, ['allowed_classes' => false]);
+            $value = unserialize($raw, ['allowed_classes' => [SecureString::class]]);
             $json = $serializer->encode($type, $id, $value);
             $value = $serializer->hydrate($type, $serializer->parse($type, $json));
         } catch (StoreException $e) {
