@@ -6,6 +6,10 @@
             step: initStep,
 
             init() {
+                this.$nextTick(() => { this.upgradeApply() });
+            },
+
+            upgradeApply() {
                 const params = new URLSearchParams({ step: this.step });
                 fetch('step', {
                     method: 'POST',
@@ -17,11 +21,11 @@
                 })
                 .then(response => response.json())
                 .then(response => {
-                    if (response.status == 'step') {
+                    if (response.status == 'next') {
                         this.progress = '(' + response.progress + ')';
                         this.step = response.next;
 
-                        $nextTick(() => { this.upgradeApply() });
+                        this.$nextTick(() => { this.upgradeApply() });
                     } else if (response.status == 'complete') {
                         // Convert relative to absolute URL
                         resolver = document.createElement('a');
