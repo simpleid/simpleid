@@ -55,7 +55,7 @@ class Serializer extends Prefab {
      * @return void
      */
     public function registerStorableTypes(array $types): void {
-        $this->types = array_merge($types);
+        $this->types = array_merge($this->types, $types);
     }
 
     /**
@@ -137,6 +137,7 @@ class Serializer extends Prefab {
         $document = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
         if (!is_array($document)) throw new StoreException('Store document is not a JSON object');
 
+        /** @var _Document $document */
         $version = $document['version'] ?? null;
         if (!is_int($version) || $version < 1) throw new StoreException('Store document does not have a valid version');
 
@@ -302,6 +303,10 @@ class Serializer extends Prefab {
      */
     protected function checkStorableClass(string $type, string $class): void {
         $allowed = false;
+
+        if (!array_key_exists($type, $this->types)) {
+            throw new StoreException('Item type ' . $type . ' not registered');
+        }
 
         $expected_classes = $this->types[$type]['expected_classes'];
         foreach ($expected_classes as $expected_class) {
