@@ -336,7 +336,7 @@ class UpgradeModule extends Module {
      *
      * @param string $component the component to set the version for
      * @param string $version the version to set
-     * @return void
+     * @return string
      */
     public function setVersion($component, $version) {
         $store = StoreManager::instance();
@@ -345,6 +345,7 @@ class UpgradeModule extends Module {
         $versions[$component] = $version;
 
         $store->setSetting('version', $versions);
+        return "Updated version of $component to $version";
     }
 
     /**
