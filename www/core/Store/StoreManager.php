@@ -131,7 +131,7 @@ class StoreManager extends Prefab {
         $serializer = Serializer::instance();
         // Register builtin types
         $serializer->registerStorableTypes([
-            'user' => ['version' => 1, 'expected_classes' => [User::class]],
+            'user_cfg' => ['version' => 1, 'expected_classes' => [User::class]],
             'client' => ['version' => 1, 'expected_classes' => [Client::class, RelyingParty::class, OAuthDynamicClient::class, ConnectDynamicClient::class]],
         ]);
 
