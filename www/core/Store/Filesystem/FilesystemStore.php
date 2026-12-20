@@ -278,11 +278,10 @@ class FilesystemStore extends AbstractFilesystemStore implements WriteableStoreI
             throw new StoreException($error_message);
         }
 
-        $f3 = Base::instance();
         $serializer = Serializer::instance();
 
         try {
-            $value = $f3->unserialize($raw);
+            $value = unserialize($raw, ['allowed_classes' => false]);
             $json = $serializer->encode($type, $id, $value);
             $value = $serializer->hydrate($type, $serializer->parse($type, $json));
         } catch (StoreException $e) {
