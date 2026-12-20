@@ -10,3 +10,8 @@
 #        description: Foo                 # To be shown to the user
 #   '0.7.0':
 #      - function: def
+core.store:
+  '2.0':
+    - id: convert_store_format_to_JSON
+      function: 'SimpleID\Upgrade\Store\StoreUpgrades->convertStoreFormatToJSON'
+      description: Update store format to JSON
