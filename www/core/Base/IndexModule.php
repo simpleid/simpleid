@@ -106,6 +106,7 @@ class IndexModule extends Module {
      * Endpoint to trigger periodic actions. This endpoint can only be called
      * from the command line.
      * 
+     * @param \Base $f3
      * @return void
      */
     public function cron($f3) {
@@ -148,10 +149,12 @@ class IndexModule extends Module {
 
         $file_regex = '/' . preg_quote($f3->get('SEED') .'.' , '/') . '.*/';
         $glob = glob($cache_dir . '/*');
+        if ($glob === false) return;
         foreach ($glob as $file) {
             if (!preg_match($file_regex,basename($file))) continue;
 
             $raw = file_get_contents($file);
+            if ($raw === false) continue;
             list($entry, $time, $ttl) = unserialize($raw);
             if ($time + $ttl < microtime(true)) {
                 $event->addResult('Removing stale cache file: ' . $file);
