@@ -36,6 +36,7 @@ class IndexModule extends Module {
     static function init($f3) {
         $f3->route('GET|POST @index: /', 'SimpleID\Base\IndexModule->index');
         $f3->route('GET|POST /continue/@token', 'SimpleID\Base\IndexModule->continueRequest');
+        $f3->route('GET /cron [cli]', 'SimpleID\Base\IndexModule->cron');
     }
 
     /**
@@ -101,6 +102,63 @@ class IndexModule extends Module {
         $this->f3->mock($request_state->toF3RoutePattern(), $request_state->getParams());
     }
 
+    /**
+     * Endpoint to trigger periodic actions. This endpoint can only be called
+     * from the command line.
+     * 
+     * @return void
+     */
+    public function cron($f3) {
+        $this->logger->log(LogLevel::DEBUG, 'SimpleID\Base\IndexModule->cron');
+
+        // SEED is different when called from CLI, so give users a chance to set
+        // it manually
+        if ($f3->exists('GET.seed')) {
+            $f3->set('SEED', $f3->get('GET.seed'));
+            $this->logger->log(LogLevel::INFO, 'Running cron with seed: ' . $f3->get('SEED'));
+        }
+
+        $event = new CronEvent();
+        $dispatcher = \Events::instance();
+        $dispatcher->dispatch($event);
+
+        $results = $event->getResults();
+        foreach ($results as $line) print $line . PHP_EOL;
+
+        if ($event->hasError()) {
+            // By default this exits with an error code when run in CLI mode
+            $f3->error(500, 'cron run failed');
+        }
+    }
+
+    /**
+     * Listener for cron event. This cleans up the cache directory.
+     * 
+     * @return void
+     */
+    public function onCronEvent(CronEvent $event) {
+        $f3 = \Base::instance();
+        $cache = \Cache::instance();
+
+        /** @var string|false $dsn */
+        $dsn = $f3->get('CACHE');
+        if ($dsn === false) return;
+        list ($type, $cache_dir) = explode('=', $dsn, 2);
+        if ($type != 'folder') return;
+
+        $file_regex = '/' . preg_quote($f3->get('SEED') .'.' , '/') . '.*/';
+        $glob = glob($cache_dir . '/*');
+        foreach ($glob as $file) {
+            if (!preg_match($file_regex,basename($file))) continue;
+
+            $raw = file_get_contents($file);
+            list($entry, $time, $ttl) = unserialize($raw);
+            if ($time + $ttl < microtime(true)) {
+                $event->addResult('Removing stale cache file: ' . $file);
+                @unlink($file);
+            }
+        }
+    }
 }
 
 ?>
