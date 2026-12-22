@@ -32,9 +32,11 @@ interface WriteableStoreInterface extends StoreInterface {
      * @param string $type the item type
      * @param string $id the item identifier
      * @param Storable|\SimpleID\Crypt\SecureString|array<mixed>|scalar $value the item or value
+     * @param ?int $ttl null if the item is to be stored permanently, 
+     * or the time to live in seconds
      * @return void
      */
-    public function write($type, $id, $value);
+    public function write($type, $id, $value, $ttl = null);
 
     /**
      * Deletes an item.
@@ -44,6 +46,17 @@ interface WriteableStoreInterface extends StoreInterface {
      * @return void
      */
     public function delete($type, $id);
+
+    /**
+     * Removes any stale items.
+     * 
+     * Note that this method is not called automatically. Modules implementing
+     * this store should also implement a way to call this method, e.g. by
+     * adding a listener to {@link SimpleID\Base\CronEvent}
+     * 
+     * @return void
+     */
+    public function gc();
 }
 
 ?>

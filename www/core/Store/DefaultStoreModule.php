@@ -22,6 +22,7 @@
 
 namespace SimpleID\Store;
 
+use SimpleID\Base\CronEvent;
 use SimpleID\Module;
 use SimpleID\Store\Filesystem\FilesystemStore;
 use SimpleID\Store\Filesystem\StaticYamlStore;
@@ -104,16 +105,16 @@ class DefaultStoreModule extends Module implements WriteableStoreInterface {
         }
     }
 
-    public function write($type, $id, $value) {
+    public function write($type, $id, $value, $ttl = null) {
         switch ($type) {
             case 'client':
-                $this->writeable_store->write($type, $id, $value);
+                $this->writeable_store->write($type, $id, $value, $ttl);
                 break;
             case 'user':
                 // user settings are written using the keyvalue:write store
                 break;
             default:
-                $this->writeable_store->write($type, $id, $value);
+                $this->writeable_store->write($type, $id, $value, $ttl);
         }
 
     }
@@ -123,6 +124,17 @@ class DefaultStoreModule extends Module implements WriteableStoreInterface {
             default:
                 $this->writeable_store->delete($type, $id);
         }
+    }
+
+    public function gc() {
+        $this->writeable_store->gc();
+    }
+
+    /**
+     * @return void
+     */
+    public function onCronEvent(CronEvent $event) {
+        $this->gc();
     }
 
     /**
