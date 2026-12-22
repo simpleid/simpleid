@@ -116,13 +116,15 @@ class StoreManagerTestStore implements WriteableStoreInterface {
         return $this->items[$type][$id] ?? null;
     }
 
-    public function write($type, $id, $value) {
+    public function write($type, $id, $value, $ttl = null) {
         $this->items[$type][$id] = $value;
     }
 
     public function delete($type, $id) {
         unset($this->items[$type][$id]);
     }
+
+    public function gc() {}
 }
 
 /**

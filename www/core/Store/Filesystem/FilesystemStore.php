@@ -117,10 +117,10 @@ class FilesystemStore extends AbstractFilesystemStore implements WriteableStoreI
                     $id = rawurldecode($file);
                     try {
                         $this->readValue($type, $id);
-                    } finally {
-                        // No need to process any other $type
-                        break;
+                    } catch (StoreException $e) {
+                        // Ignore
                     }
+                    break;
                 }
             }
         }
@@ -264,7 +264,7 @@ class FilesystemStore extends AbstractFilesystemStore implements WriteableStoreI
         $file = $this->getKeyValueFile($type, $id);
 
         if ($ttl != null) {
-            // We use StoreManager so we can take advantage of the cache
+            // We use StoreManager so we can take advantage of the cache [WRONG?]
 
             /** @var ?array<string> $expirable_types */
             $expirable_types = StoreManager::instance()->getSetting('expirable_types');
