@@ -63,12 +63,12 @@ class AuthModule extends Module {
      * FatFree Framework event handler.
      *
      * This module does not use the default event handler provided by {@link SimpleID\Module},
-     * as it needs to disable the automatic authentication.
+     * as it needs to disable the automatic authentication and enable writing of session data.
      *
      */
     public function beforeroute() {
         $this->auth->initSession();
-        $this->auth->initUser(false);
+        $this->auth->initUser(false, false);
     }
 
     /**

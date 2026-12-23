@@ -131,6 +131,9 @@ class AuthManager extends Prefab {
     /** @var string|null */
     static private $cookie_prefix = null;
 
+    /** @var bool */
+    protected bool $session_open = true;
+
     /** @var Base */
     protected $f3;
 
@@ -184,11 +187,18 @@ class AuthManager extends Prefab {
      * If there is no logged in user and $allow_non_interactive is set to true, the system
      * queries the authentication scheme modules to determine whether a user can
      * be logged in with non-interactive authentication
+     * 
+     * `$write_session_data` determines whether the session lock is released once
+     * the initialisation is complete. Once the lock is released the session
+     * variables become read only. Generally `$write_session_data` is set to true unless
+     * the module requires write access to session data (such as modules calling login or
+     * logout).
      *
      * @param bool $allow_non_interactive allows non-interactive authentication
+     * @param $bool $write_session_data whether to release the session lock
      * @return void
      */
-    public function initUser($allow_non_interactive = true) {
+    public function initUser($allow_non_interactive = true, bool $write_session_data = true) {
         $this->logger->log(LogLevel::DEBUG, 'SimpleID\Auth\AuthManager->initUser');
 
         if ($this->f3->exists('SESSION.auth') && ($this->cache->get(rawurlencode($this->f3->get('SESSION.auth.uid')) . '.login') == session_id())) {
@@ -205,6 +215,11 @@ class AuthManager extends Prefab {
                 $this->login($event);
                 return;
             }
+        }
+
+        if ($write_session_data) {
+            session_write_close();
+            $this->session_open = false;
         }
     }
 
@@ -285,6 +300,8 @@ class AuthManager extends Prefab {
      * @return void
      */
     public function login(AuthResultInterface $result, ?FormState $form_state = null) {
+        if (!$this->session_open) throw new \LogicException('Session variables are closed for further modification');
+
         if ($form_state == null) $form_state = new FormState();
 
         $store = StoreManager::instance();
@@ -361,6 +378,7 @@ class AuthManager extends Prefab {
      * @return void
      */
     public function logout() {
+        if (!$this->session_open) throw new \LogicException('Session variables are closed for further modification');
         $user = $this->getUser();
 
         // We deliberately proceed even if $user is null, but only call
@@ -378,12 +396,12 @@ class AuthManager extends Prefab {
 
         session_unset();
         $this->f3->sync('SESSION'); // Remove session variables from F3 hive
+        session_write_close();
 
         // We don't use f3->clear->COOKIE, as this only sets the expiry date to the end of the
         // current session. Instead we set $ttl to be negative, to ensure the cookie is actually expired.
         $this->f3->set('COOKIE.' . session_name(), '', -SIMPLEID_SHORT_TOKEN_EXPIRES_IN);
         session_destroy();
-        session_write_close();
 
         $this->assignUALoginState(true);
     }
