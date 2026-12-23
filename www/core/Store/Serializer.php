@@ -36,7 +36,7 @@ use SimpleID\Crypt\SecureString;
  * - {@link SecureString} objects, which are stored in a tagged form
  *
  * @phpstan-type _MigrationCallable callable((scalar|array<mixed>), int): (scalar|array<mixed>)
- * @phpstan-type _TypeInfo array{version: int, expected_classes: array<class-string<Storable>>, migrate?: _MigrationCallable}
+ * @phpstan-type _TypeInfo array{version: int, expected_classes: array<class-string<Storable>>, expirable?: bool, migrate?: _MigrationCallable}
  * @phpstan-type _Document array{version: int, id: string, type: string, data: (scalar|array<mixed>), class?: class-string<Storable>, expires?: int}
  */
 class Serializer extends Prefab {

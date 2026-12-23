@@ -131,13 +131,6 @@ class DefaultStoreModule extends Module implements WriteableStoreInterface {
     }
 
     /**
-     * @return void
-     */
-    public function onCronEvent(CronEvent $event) {
-        $this->gc();
-    }
-
-    /**
      * Loads user data for a specified user name.
      *
      * The user name must exist.  You should check whether the user name exists with

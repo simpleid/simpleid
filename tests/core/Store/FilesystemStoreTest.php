@@ -13,6 +13,7 @@ use SimpleID\Protocols\XRDS\XRDSServices;
 use SimpleID\Store\Storable;
 use SimpleID\Store\StoreException;
 use SimpleID\Store\Serializer;
+use SimpleID\Store\StoreManager;
 
 /**
  * Tests the file system store.
@@ -45,6 +46,7 @@ class FilesystemStoreTest extends TestCase {
             'client' => ['version' => 1, 'expected_classes' => [ Client::class ]],
             'auth' => ['version' => 1, 'expected_classes' => [ Authorization::class ]],
         ]);
+        StoreManager::instance()->addExpirableType('test_value');
     }
 
     protected function tearDown(): void {
@@ -139,6 +141,13 @@ class FilesystemStoreTest extends TestCase {
         $this->assertSame('bob@example.com', $this->store->find('test_value', 'email', 'bob@example.com'));
 
         $this->assertNull($this->store->find('test_value', 'email', 'carol@example.com'));
+    }
+
+    public function testExpiry() {
+        $this->store->write('test_value', 'expiry', 'value', 1);
+        sleep(2);
+        $value = $this->store->read('test_value', 'expiry');
+        $this->assertNull($value);
     }
 
     public function testCorruptFileIsMovedAside() {

@@ -102,11 +102,7 @@ class FilesystemStore extends AbstractFilesystemStore implements WriteableStoreI
     }
 
     public function gc() {
-        // We use StoreManager so we can take advantage of the cache
-
-        /** @var ?array<string> $expirable_types */
-        $expirable_types = StoreManager::instance()->getSetting('expirable_types');
-        if (($expirable_types == null) || (count($expirable_types) == 0)) return;
+        $expirable_types = StoreManager::instance()->getExpirableTypes();
 
         $files = array_values(array_diff(scandir($this->dir), [ '.', '..' ]));
 
@@ -264,16 +260,10 @@ class FilesystemStore extends AbstractFilesystemStore implements WriteableStoreI
         $file = $this->getKeyValueFile($type, $id);
 
         if ($ttl != null) {
-            // We use StoreManager so we can take advantage of the cache [WRONG?]
+            $expirable_types = StoreManager::instance()->getExpirableTypes();
 
-            /** @var ?array<string> $expirable_types */
-            $expirable_types = StoreManager::instance()->getSetting('expirable_types');
-            if ($expirable_types == null) $expirable_types = [];
-
-            if (!in_array($type, $expirable_types)) {
-                $expirable_types[] = $type;
-                StoreManager::instance()->setSetting('expirable_types', $expirable_types);
-            }
+            if (!in_array($type, $expirable_types))
+                throw new StoreException("$type has not been registered as expirable");
         }
 
         $this->rawWrite($file, Serializer::instance()->encode($type, $id, $value, $ttl));
