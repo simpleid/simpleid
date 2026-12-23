@@ -24,6 +24,7 @@ namespace SimpleID\Store;
 
 use \Base;
 use \Prefab;
+use SimpleID\Base\CronEvent;
 use SimpleID\Crypt\Random;
 use SimpleID\Crypt\SecureString;
 use SimpleID\Models\Client;
@@ -99,10 +100,14 @@ use SimpleID\Protocols\OpenID\RelyingParty;
  * @method void saveClient(Storable $item)
  * 
  * @phpstan-type _StoreInfo array{module: StoreInterface, weight: int, capabilities: int}
+ * @phpstan-import-type _TypeInfo from Serializer
  */
 class StoreManager extends Prefab {
     /** @var array<string, array<_StoreInfo>> a mapping between the identifier of a store and its store module */
     protected $stores = [];
+
+    /** @var array<string> a list of item types which can expire */
+    protected $expirable_types = [];
 
     /** @var bool whether {@link initStores()} has been called successfully */
     private $has_inited = false;
@@ -139,7 +144,12 @@ class StoreManager extends Prefab {
         \Events::instance()->dispatch($event);
 
         $this->stores = $event->getStores();
-        $serializer->registerStorableTypes($event->getTypes());
+
+        $types = $event->getTypes();
+        $this->addExpirableType($types);
+        $serializer->registerStorableTypes($types);
+
+        \Listeners::instance()->on(CronEvent::class, [ $this, 'onCronEvent' ]);
 
         $this->has_inited = true;
 
@@ -219,10 +229,17 @@ class StoreManager extends Prefab {
      *
      * @param string $type the item type
      * @param Storable|string $id the item to save, the identifier of the item
-     * @param mixed $value the value to write
+     * @param mixed $value the value to write if $id is not a Storable
+     * @param ?int $ttl null if the item is to be stored permanently, 
+     * or the time to live in seconds
      * @return void
      */
-    public function save(string $type, Storable|string $id, mixed $value = null): void {
+    public function save(string $type, Storable|string $id, mixed $value = null, ?int $ttl = null): void {
+        if ($ttl != null) {
+            if (!in_array($type, $this->expirable_types))
+                throw new StoreException("$type has not been registered as expirable");
+        }
+
         if ($id instanceof Storable) {
             $value = $id;
             $id = $value->getStoreID();
@@ -234,7 +251,7 @@ class StoreManager extends Prefab {
         $stores = $this->getStores($type, self::CAPABILITY_WRITE_ANY);
 
         foreach ($stores as $store) {
-            $store->write($type, $id, $value);
+            $store->write($type, $id, $value, $ttl);
         }
     }
 
@@ -431,6 +448,34 @@ class StoreManager extends Prefab {
     }
 
     /**
+     * Returns a list of item types that have been registered as expirable
+     * 
+     * @return array<string> a list of expirable types
+     */
+    public function getExpirableTypes() {
+        return $this->expirable_types;
+    }
+
+    /**
+     * Registers an item type as expirable, i.e. can have an expiry time set
+     *
+     * @param string|array<string, _TypeInfo> $type the type, or a array of
+     * types, to add
+     * @return void
+     */
+    public function addExpirableType(string|array $type) {
+        if (is_array($type)) {
+            foreach ($type as $type_name => $info) {
+                if (array_key_exists('expirable', $info) && $info['expirable'] && !in_array($type_name, $this->expirable_types)) {
+                    $this->expirable_types[] = $type_name;
+                }
+            }
+        } elseif (!in_array($type, $this->expirable_types)) {
+            $this->expirable_types[] = $type;
+        }
+    }
+
+    /**
      * Returns whether a store with any of the specified capabilities for a specified item type exists.
      * 
      * @param string $type the item type
@@ -469,6 +514,21 @@ class StoreManager extends Prefab {
         return array_map(fn($info) => $info['module'],
             array_filter($list, fn($info): bool => ($info['capabilities'] & $capabilities) !== 0)
         );
+    }
+
+    /**
+     * @return void
+     */
+    public function onCronEvent(CronEvent $event) {
+        foreach ($this->stores as $type => $stores) {
+            foreach ($stores as $info) {
+                if (($info['capabilities'] & self::CAPABILITY_WRITE) !== 0) {
+                    /** @var WriteableStoreInterface $store */
+                    $store = $info['module'];
+                    $store->gc();
+                }
+            }
+        }
     }
 }
 

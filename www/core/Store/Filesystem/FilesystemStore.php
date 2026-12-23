@@ -25,8 +25,10 @@ namespace SimpleID\Store\Filesystem;
 use \Base;
 use Psr\Log\LogLevel;
 use SimpleID\Crypt\SecureString;
+use SimpleID\Store\ItemExpiredException;
 use SimpleID\Store\StoreException;
 use SimpleID\Store\Serializer;
+use SimpleID\Store\StoreManager;
 use SimpleID\Store\WriteableStoreInterface;
 use SimpleID\Util\Collections\ArrayWrapper;
 
@@ -70,7 +72,7 @@ class FilesystemStore extends AbstractFilesystemStore implements WriteableStoreI
                 // User identity data are not stored in this store
                 return false;
             default:
-                return file_exists($this->getKeyValueFile($type, $id));
+                return ($this->readValue($type, $id) != null);
         }
     }
 
@@ -85,18 +87,39 @@ class FilesystemStore extends AbstractFilesystemStore implements WriteableStoreI
 
     }
 
-    public function write($type, $id, $value) {
+    public function write($type, $id, $value, $ttl = null) {
         switch ($type) {
             case 'user':
                 // user settings are written using the user_cfg item type
                 break;
             default:
-                $this->writeItem($type, $id, $value);
+                $this->writeItem($type, $id, $value, $ttl);
         }
     }
 
     public function delete($type, $id) {
         $this->deleteItem($type, $id);
+    }
+
+    public function gc() {
+        $expirable_types = StoreManager::instance()->getExpirableTypes();
+
+        $files = array_values(array_diff(scandir($this->dir), [ '.', '..' ]));
+
+        foreach ($files as $file) {
+            foreach ($expirable_types as $type) {
+                if (str_ends_with($file, '.' . $type)) {
+                    // Reading them automatically garbage collects.
+                    $id = rawurldecode($file);
+                    try {
+                        $this->readValue($type, $id);
+                    } catch (StoreException $e) {
+                        // Ignore
+                    }
+                    break;
+                }
+            }
+        }
     }
 
     /**
@@ -158,11 +181,12 @@ class FilesystemStore extends AbstractFilesystemStore implements WriteableStoreI
      *
      * @param string $type the item type
      * @param string $id the item ID
+     * @param bool $quarantine whether to rename any file that cannot be read
      * @return mixed the value, or null if the item does not exist or cannot be read
      * @throws StoreException if the item was written using a later version of the
      * data layout than this version of SimpleID understands
      */
-    protected function readValue(string $type, string $id): mixed {
+    protected function readValue(string $type, string $id, bool $quarantine = true): mixed {
         if (!$this->isValidName($id . '.' . $type)) return null;
 
         $file = $this->getKeyValueFile($type, $id);
@@ -189,8 +213,11 @@ class FilesystemStore extends AbstractFilesystemStore implements WriteableStoreI
 
         try {
             $document = $serializer->parse($type, $raw);
+        } catch (ItemExpiredException $e) {
+            $this->deleteItem($type, $id);
+            return null;
         } catch (\JsonException | StoreException $e) {
-            $this->quarantine($file, $e->getMessage());
+            if ($quarantine) $this->quarantine($file, $e->getMessage());
             return null;
         }
 
@@ -224,7 +251,7 @@ class FilesystemStore extends AbstractFilesystemStore implements WriteableStoreI
      * @return void
      * @throws StoreException if the value cannot be written
      */
-    protected function writeItem(string $type, string $id, mixed $value): void {
+    protected function writeItem(string $type, string $id, mixed $value, ?int $ttl = null): void {
         if (!$this->isValidName($id . '.' . $type)) {
             throw new \UnexpectedValueException("Invalid name for filesystem store");
         }
@@ -232,7 +259,14 @@ class FilesystemStore extends AbstractFilesystemStore implements WriteableStoreI
         $f3 = Base::instance();
         $file = $this->getKeyValueFile($type, $id);
 
-        $this->rawWrite($file, Serializer::instance()->encode($type, $id, $value));
+        if ($ttl != null) {
+            $expirable_types = StoreManager::instance()->getExpirableTypes();
+
+            if (!in_array($type, $expirable_types))
+                throw new StoreException("$type has not been registered as expirable");
+        }
+
+        $this->rawWrite($file, Serializer::instance()->encode($type, $id, $value, $ttl));
     }
 
     /**

@@ -36,8 +36,8 @@ use SimpleID\Crypt\SecureString;
  * - {@link SecureString} objects, which are stored in a tagged form
  *
  * @phpstan-type _MigrationCallable callable((scalar|array<mixed>), int): (scalar|array<mixed>)
- * @phpstan-type _TypeInfo array{version: int, expected_classes: array<class-string<Storable>>, migrate?: _MigrationCallable}
- * @phpstan-type _Document array{version: int, id: string, type: string, data: (scalar|array<mixed>), class?: class-string<Storable>}
+ * @phpstan-type _TypeInfo array{version: int, expected_classes: array<class-string<Storable>>, expirable?: bool, migrate?: _MigrationCallable}
+ * @phpstan-type _Document array{version: int, id: string, type: string, data: (scalar|array<mixed>), class?: class-string<Storable>, expires?: int}
  */
 class Serializer extends Prefab {
     public const TAG_PREFIX = '!';
@@ -95,9 +95,10 @@ class Serializer extends Prefab {
      * @return string the store document, as JSON
      * @throws StoreException if the value cannot be stored
      */
-    public function encode(string $type, string $id, mixed $value): string {
+    public function encode(string $type, string $id, mixed $value, ?int $ttl = null): string {
         $version = (array_key_exists($type, $this->types)) ? $this->types[$type]['version'] : self::PLAIN_VERSION;
         $document = [ 'version' => $version, 'id' => $id, 'type' => $type ];
+        if ($ttl != null) $document['expires'] = time() + $ttl;
 
         if (is_object($value)) {
             if ($value instanceof SecureString) {
@@ -128,6 +129,7 @@ class Serializer extends Prefab {
      * @param string $type the item type
      * @param string $json the store document, as JSON
      * @return _Document the decoded store document
+     * @throws ItemExpiredException if the document has expired
      * @throws \JsonException if the document is not valid JSON
      * @throws StoreException if the document is not a valid store document
      * for the item type or an invalid version
@@ -140,6 +142,9 @@ class Serializer extends Prefab {
         /** @var _Document $document */
         $version = $document['version'] ?? null;
         if (!is_int($version) || $version < 1) throw new StoreException('Store document does not have a valid version');
+
+        if (array_key_exists('expires', $document) && ($document['expires'] < time()))
+            throw new ItemExpiredException('Item has expired', expires: $document['expires']);
 
         $document_type = $document['type'] ?? null;
         if (!is_string($document_type)) throw new StoreException('Store document does not have an item type');

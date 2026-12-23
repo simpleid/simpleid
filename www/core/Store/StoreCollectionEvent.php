@@ -89,9 +89,10 @@ class StoreCollectionEvent extends BaseEvent {
      * @param int $version current the version of the data layout
      * @param ?_MigrationCallable $migrate a callable that is called when the version of the
      * stored data is lower than the current version
+     * @param bool $expirable whether the item type can have an expiry set
      * @return void
      */
-    public function addType(string $type, string|array $classes = [], int $version = 1, ?callable $migrate = null): void {
+    public function addType(string $type, string|array $classes = [], int $version = 1, ?callable $migrate = null, bool $expirable = false): void {
         if ($version < 1) throw new \InvalidArgumentException('The version of a item type must be at least 1');
 
         if (!is_array($classes)) $classes = [$classes];
@@ -99,6 +100,7 @@ class StoreCollectionEvent extends BaseEvent {
         $this->types[$type] = [
             'version' => $version,
             'expected_classes' => $classes,
+            'expirable' => $expirable
         ];
         if ($migrate != null) $this->types[$type]['migrate'] = $migrate;
     }
