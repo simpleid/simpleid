@@ -108,7 +108,7 @@ class SecurityToken {
 
         if (($this->data['o'] & self::OPTION_BIND_SESSION) == self::OPTION_BIND_SESSION) {
             if (!isset($this->data['s'])) return null;
-            if ($this->data['s'] != session_id()) return null;
+            if (!hash_equals(session_id(), $this->data['s'])) return null;
         }
 
         if (($this->data['o'] & self::OPTION_NONCE) == self::OPTION_NONCE) {
@@ -120,7 +120,7 @@ class SecurityToken {
             if (!$cache->exists($cache_name)) return null;
             $cache_token = $cache->get($cache_name);
             $cache->clear($cache_name);
-            if ($token != $cache_token) return null;
+            if (!hash_equals($cache_token, $token)) return null;
         }
 
         if (!isset($this->data['p'])) return null;
@@ -139,7 +139,7 @@ class SecurityToken {
      * string
      */
     public function verify($token, $expected, $ttl = null) {
-        return ($this->getPayload($token, $ttl) == $expected);
+        return hash_equals($expected, $this->getPayload($token, $ttl));
     }
 
     /**
