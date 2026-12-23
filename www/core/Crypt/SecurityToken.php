@@ -44,6 +44,8 @@ use SimpleID\Store\StoreManager;
  * - `s` (optional) - the session ID
  * 
  * @see https://github.com/tuupola/branca-spec
+ * 
+ * @phpstan-type _SecurityTokenData array{i: string, o: int, p: mixed, s?: string}
  */
 class SecurityToken {
     /** @var string */
@@ -63,7 +65,7 @@ class SecurityToken {
     /** @var Branca the branca token generator */
     private $branca;
 
-    /** @var array<string, mixed> the data (i.e. payload plus headers) to be encoded in
+    /** @var _SecurityTokenData the data (i.e. payload plus headers) to be encoded in
      * the token */
     private $data = null;
 
@@ -107,7 +109,7 @@ class SecurityToken {
         $this->data = json_decode($decompressed, true);
 
         if (($this->data['o'] & self::OPTION_BIND_SESSION) == self::OPTION_BIND_SESSION) {
-            if (!isset($this->data['s'])) return null;
+            if (!isset($this->data['s']) || (session_id() === false)) return null;
             if (!hash_equals(session_id(), $this->data['s'])) return null;
         }
 
@@ -161,7 +163,7 @@ class SecurityToken {
             'o' => $options,
             'p' => $payload
         ];
-        if (($options & self::OPTION_BIND_SESSION) == self::OPTION_BIND_SESSION) {
+        if ((($options & self::OPTION_BIND_SESSION) == self::OPTION_BIND_SESSION) && (session_id() !== false)) {
             $this->data['s'] = session_id();
         }
 
