@@ -292,6 +292,10 @@ class AuthModule extends Module {
         $params['destination'] = (isset($params['*'])) ? $params['*'] : '';
         $this->f3->set('PARAMS.destination', $params['destination']);
 
+        if ($this->f3->exists('HEADERS.Sec-Fetch-Site') && ($this->f3->get('HEADERS.Sec-Fetch-Site') == 'cross-site')) {
+            $this->fatalError($this->f3->get('intl.core.common.invalid_tk'), 403);
+        }
+
         // Require HTTPS, redirect if necessary
         $this->checkHttps('redirect', true);
 
