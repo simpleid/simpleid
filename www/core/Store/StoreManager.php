@@ -470,7 +470,7 @@ class StoreManager extends Prefab {
                     $this->expirable_types[] = $type_name;
                 }
             }
-        } elseif (is_string($type) && !in_array($type, $this->expirable_types)) {
+        } elseif (!in_array($type, $this->expirable_types)) {
             $this->expirable_types[] = $type;
         }
     }
