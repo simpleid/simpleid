@@ -67,7 +67,7 @@ use SimpleID\Util\Forms\FormState;
  * 4. The user may attempt to log in using the routes presented by
  *    the {@link AuthModule}.
  * 
- *
+ * @phpstan-type _AuthInfo array{uid: string, level: int, modules: array<string>, time: int, acr?: array<int|string>}
  */
 class AuthManager extends Prefab {
     const AUTH_LEVEL_SESSION = 0;
@@ -147,9 +147,9 @@ class AuthManager extends Prefab {
      * Authentication information for the current session, usually loaded
      * from a session variable.
      * 
-     * @var array<string, mixed> 
+     * @var _AuthInfo|array{}
      */
-    private $auth_info = [];
+    private array $auth_info = [];
 
     /** @var string|null */
     private $ua_login_state = null;
@@ -169,7 +169,7 @@ class AuthManager extends Prefab {
     public function initSession() {
         $this->logger->log(LogLevel::DEBUG, 'SimpleID\Auth\AuthManager->initSession');
 
-        if (session_id() == '') {
+        if (session_id() == '') {            
             // session_name() has to be called before session_set_cookie_params()
             session_name($this->getCookieName('sess'));
             session_start();
@@ -293,16 +293,23 @@ class AuthManager extends Prefab {
         $modules = $result->getAuthModuleNames();
         $acr = $result->getACR();
 
-        if (($user == null) && isset($form_state['uid'])) {
-            $user = $store->loadUser($form_state['uid']);
+        if ($user == null) {
+            if (isset($form_state['uid'])) {
+                /** @var \SimpleID\Models\User $user */
+                $user = $store->loadUser($form_state['uid']);
+            } else {
+                return;
+            }
         }
 
         $this->f3->set('user', $user);
 
-        $this->auth_info['uid'] = $user['uid'];
-        $this->auth_info['level'] = $level;
-        $this->auth_info['modules'] = $modules;
-        $this->auth_info['time'] = time();
+        $this->auth_info = [
+            'uid' => $user['uid'],
+            'level' => $level,
+            'modules' => $modules,
+            'time' => time()
+        ];
         if (count($acr) > 0) $this->auth_info['acr'] = $acr;
 
         if ($level >= self::AUTH_LEVEL_NON_INTERACTIVE) {

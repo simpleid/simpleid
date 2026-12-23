@@ -110,13 +110,14 @@ if (isset($config['secure_secret']) && ($config['secure_secret'] != '') && !isse
 }
 
 date_default_timezone_set(@date_default_timezone_get());
+ini_set('session.use_only_cookies', '1');
+ini_set('session.use_strict_mode', '1');
 
 $f3->mset([
     'CASELESS' => false,
     'CORS.origin' => '*',
     'JAR.domain' => '',
-    'JAR.secure' => false,
-    'JAR.samesite' => 'Strict',
+    'JAR.samesite' => 'Lax', // Lax instead of Strict is required for redirect flows
     'PACKAGE' => 'SimpleID/' . SIMPLEID_VERSION,
     'TEMP' => $config['temp_dir'] . '/',
     'UI' => 'html/',
