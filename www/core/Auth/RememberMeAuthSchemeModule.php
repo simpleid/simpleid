@@ -179,7 +179,9 @@ class RememberMeAuthSchemeModule extends AuthSchemeModule {
      */
     public function removeCookie() {
         if ($this->f3->exists('COOKIE.' . $this->cookie_name)) {
-            $cookie = $this->f3->clear('COOKIE.' . $this->cookie_name);
+            // We don't use f3->clear->COOKIE, as this only sets the expiry date to the end of the
+            // current session. Instead we set $ttl to be negative, to ensure the cookie is actually expired.
+            $this->f3->set('COOKIE.' . $this->cookie_name, '', -SIMPLEID_SHORT_TOKEN_EXPIRES_IN);
         }
     }
 

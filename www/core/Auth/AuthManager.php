@@ -362,23 +362,30 @@ class AuthManager extends Prefab {
      */
     public function logout() {
         $user = $this->getUser();
-        if ($user == null) return;
 
-        $event = new LogoutEvent($user);
-        \Events::instance()->dispatch($event);
+        // We deliberately proceed even if $user is null, but only call
+        // the LogoutEvent if we have a user
+        if ($user != null) {
+            $event = new LogoutEvent($user);
+            \Events::instance()->dispatch($event);
+
+            $this->logger->log(LogLevel::INFO, 'Logout: ' . $user['uid']);
+        }
 
         $this->cache->clear(rawurlencode($user['uid']) . '.login');
         $this->f3->clear('user');
+        $this->auth_info = [];
 
         session_unset();
+        $this->f3->sync('SESSION'); // Remove session variables from F3 hive
+
+        // We don't use f3->clear->COOKIE, as this only sets the expiry date to the end of the
+        // current session. Instead we set $ttl to be negative, to ensure the cookie is actually expired.
+        $this->f3->set('COOKIE.' . session_name(), '', -SIMPLEID_SHORT_TOKEN_EXPIRES_IN);
         session_destroy();
         session_write_close();
-        $this->f3->set('COOKIE.' . session_name(), '');
-        session_start();
 
         $this->assignUALoginState(true);
-
-        $this->logger->log(LogLevel::INFO, 'Logout successful: ' . $user['uid']);
     }
 
 
