@@ -154,6 +154,9 @@ class AuthManager extends Prefab {
      */
     private array $auth_info = [];
 
+    /** @var ?string */
+    private ?string $psid = null;
+
     /** @var string|null */
     private $ua_login_state = null;
 
@@ -172,12 +175,69 @@ class AuthManager extends Prefab {
     public function initSession() {
         $this->logger->log(LogLevel::DEBUG, 'SimpleID\Auth\AuthManager->initSession');
 
-        if (session_id() == '') {            
+        if (session_id() == '') {
+            $time = time();
+
+            // 1. Set up PHP session system and session cookie, containin the user agent session ID (uasid)
             // session_name() has to be called before session_set_cookie_params()
-            session_name($this->getCookieName('sess'));
+            session_name($this->getCookieName('uasid'));
             session_start();
             $this->f3->sync('SESSION');
+
+            // 2. Remove idle sessions and update last_active
+            if ($this->f3->exists('SESSION.last_active') && ($this->f3->get('SESSION.last_active') < $time - SIMPLEID_SHORT_TOKEN_EXPIRES_IN)) {
+                // Stale session or lost cookie, reset everything
+                $this->resetSession(false);
+                session_start();
+                $this->f3->sync('SESSION');
+            }
+            $this->f3->set('SESSION.last_active', $time);
+
+            // 3. Assign the persistent session ID (psid)
+            $this->assignPersistentSessionID();
+
+            // 4. Refresh PHP session cookie
+            if (!$this->f3->exists('SESSION.uasid_time')) {
+                $this->f3->set('SESSION.uasid_time', $time);
+            } elseif ($this->f3->get('SESSION.uasid_time') < $time - SIMPLEID_USER_PRESENT_EXPIRES_IN) {
+                $this->refreshSession();
+            }
         }
+    }
+
+    /**
+     * Refreshes the current session by regenerating the PHP session ID.
+     * 
+     * Note that the persistent session ID (which is stored as a session variable
+     * and is never sent to the user agent) carries across to the new PHP session.
+     * 
+     * @return void
+     */
+    public function refreshSession() {
+        if (!$this->session_open) throw new \LogicException('Session variables are closed for further modification');
+        session_regenerate_id(true);
+        $this->f3->set('SESSION.uasid_time', time());
+    }
+
+    /**
+     * Resets the PHP session system by removing all session variables, removing the
+     * session cookie, and resetting the user agent login state.
+     * 
+     * @param bool $remove_session_cookie whether to remove the session cookie - set
+     * to false if a new session is to be created in the same request
+     * @return void
+     */
+    public function resetSession(bool $remove_session_cookie = true) {
+        session_unset();            // Clears $_SESSION
+        $this->f3->sync('SESSION'); // Removes $_SESSION from F3 hive
+        session_destroy();
+        session_write_close();
+
+        // We don't use f3->clear->COOKIE, as this only sets the expiry date to the end of the
+        // current session. Instead we set $ttl to be negative, to ensure the cookie is actually expired.
+        if ($remove_session_cookie) $this->f3->set('COOKIE.' . session_name(), '', -SIMPLEID_SHORT_TOKEN_EXPIRES_IN);
+
+        $this->assignUALoginState(true);
     }
 
     /**
@@ -201,7 +261,7 @@ class AuthManager extends Prefab {
     public function initUser($allow_non_interactive = true, bool $write_session_data = true) {
         $this->logger->log(LogLevel::DEBUG, 'SimpleID\Auth\AuthManager->initUser');
 
-        if ($this->f3->exists('SESSION.auth') && ($this->cache->get(rawurlencode($this->f3->get('SESSION.auth.uid')) . '.login') == session_id())) {
+        if ($this->f3->exists('SESSION.auth') && ($this->cache->get(rawurlencode($this->f3->get('SESSION.auth.uid')) . '.login') == $this->psid)) {
             $this->auth_info = $this->f3->get('SESSION.auth');
 
             $store = StoreManager::instance();
@@ -330,10 +390,12 @@ class AuthManager extends Prefab {
         if (count($acr) > 0) $this->auth_info['acr'] = $acr;
 
         if ($level >= self::AUTH_LEVEL_NON_INTERACTIVE) {
-            $this->f3->set('SESSION.auth', $this->auth_info);
-            $this->cache->set(rawurlencode($user['uid']) . '.login', session_id());
+            $this->refreshSession();
 
+            $this->assignPersistentSessionID(true);
             $this->assignUALoginState(true);
+            $this->f3->set('SESSION.auth', $this->auth_info);
+            $this->cache->set(rawurlencode($user['uid']) . '.login', $this->psid);
         }
         if ($level > self::AUTH_LEVEL_NON_INTERACTIVE)
             $this->logger->log(LogLevel::INFO, 'Login successful: ' . $user['uid']);
@@ -394,16 +456,7 @@ class AuthManager extends Prefab {
         $this->f3->clear('user');
         $this->auth_info = [];
 
-        session_unset();
-        $this->f3->sync('SESSION'); // Remove session variables from F3 hive
-        session_write_close();
-
-        // We don't use f3->clear->COOKIE, as this only sets the expiry date to the end of the
-        // current session. Instead we set $ttl to be negative, to ensure the cookie is actually expired.
-        $this->f3->set('COOKIE.' . session_name(), '', -SIMPLEID_SHORT_TOKEN_EXPIRES_IN);
-        session_destroy();
-
-        $this->assignUALoginState(true);
+        $this->resetSession();
     }
 
 
@@ -439,6 +492,36 @@ class AuthManager extends Prefab {
         return $uaid;
     }
 
+
+    /**
+     * Assigns and returns a persistent session ID.
+     * 
+     * The PHP session ID is refreshed regularly, and therefore does not uniquely
+     * identify the current session. The persistent session ID is stored as
+     * a session variable and is persisted across PHP sessions. It is reset with
+     * each successful login (and implicitly every logout as the existing
+     * PHP session is destroyed).
+     * 
+     * This function will look for a session variable called `psid`.
+     * If the session variable does not exist, it will generate a
+     * persistent session ID and stores it as a session variable.
+     * 
+     * @param bool $reset true to reset the PSID
+     * @return string
+     * @see refreshSession()
+     */
+    public function assignPersistentSessionID($reset = false) {
+        if ($this->f3->exists('SESSION.psid') && !$reset) {
+            $this->psid = $this->f3->get('SESSION.psid');
+        } else {
+            $rand = new Random();
+            $this->psid = $rand->id();
+            $this->f3->set('SESSION.psid', $this->psid);
+        }
+
+        return $this->psid;
+    }
+
     /**
      * Assigns and returns a unique login state for the current
      * authenticated session with user agent (UALS).
@@ -462,6 +545,8 @@ class AuthManager extends Prefab {
         if (($this->f3->exists('COOKIE.' . $name) === true) && !$reset) {
             $this->ua_login_state = $this->f3->get('COOKIE.' . $name);
         } else {
+            // We use a random identifier instead of PSID because the $this->psid
+            // may be stale on logout
             $rand = new Random();
             $opaque = new OpaqueIdentifier();
 

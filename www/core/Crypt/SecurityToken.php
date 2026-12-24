@@ -23,6 +23,7 @@ namespace SimpleID\Crypt;
 
 use Branca\Branca;
 use JsonException;
+use SimpleID\Auth\AuthManager;
 use SimpleID\Store\StoreManager;
 
 /**
@@ -109,8 +110,10 @@ class SecurityToken {
         $this->data = json_decode($decompressed, true);
 
         if (($this->data['o'] & self::OPTION_BIND_SESSION) == self::OPTION_BIND_SESSION) {
-            if (!isset($this->data['s']) || (session_id() === false)) return null;
-            if (!hash_equals(session_id(), $this->data['s'])) return null;
+            $psid = AuthManager::instance()->assignPersistentSessionID();
+
+            if (!isset($this->data['s']) || ($psid == null)) return null;
+            if (!hash_equals($psid, $this->data['s'])) return null;
         }
 
         if (($this->data['o'] & self::OPTION_NONCE) == self::OPTION_NONCE) {
@@ -158,13 +161,15 @@ class SecurityToken {
      */
     public function generate($payload, $options = self::OPTION_DEFAULT) {
         $rand = new Random();
+        $psid = AuthManager::instance()->assignPersistentSessionID();
+
         $this->data = [
             'i' => $rand->id(),
             'o' => $options,
             'p' => $payload
         ];
-        if ((($options & self::OPTION_BIND_SESSION) == self::OPTION_BIND_SESSION) && (session_id() !== false)) {
-            $this->data['s'] = session_id();
+        if ((($options & self::OPTION_BIND_SESSION) == self::OPTION_BIND_SESSION) && ($psid != null)) {
+            $this->data['s'] = $psid;
         }
 
         try {
