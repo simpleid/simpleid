@@ -133,14 +133,14 @@ abstract class Module extends \Prefab {
      * to see if an unencrypted connection is allowed
      * @param string $redirect_url if $action is redirect, what URL to redirect to.
      * If null, this will redirect to the same page (albeit with an HTTPS connection)
-     * @param boolean $strict whether HTTP Strict Transport Security is active   
+     * @param boolean $strict whether HTTP Strict Transport Security is active
      * @return void  
      */
     protected function checkHttps($action = 'redirect', $allow_override = false, $redirect_url = null, $strict = true) {
         if ($this->f3->get('CLI')) return;
 
         if ($this->isHttps()) {
-            if ($strict) header('Strict-Transport-Security: max-age=3600');
+            if ($strict) header('Strict-Transport-Security: max-age=' . SIMPLEID_MEDIUM_TOKEN_EXPIRES_IN);
             return;
         }
 
