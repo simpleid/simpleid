@@ -469,7 +469,11 @@ class AuthManager extends Prefab {
 
             // We don't use f3->set->COOKIE, as this automatically sets the cookie to be httponly
             // We want this to be script readable.
-            setcookie($this->getCookieName('uals'), $this->ua_login_state, 0, $this->f3->get('BASE'), '', true, false);
+            $jar = $this->f3->get('JAR');
+            unset($jar['lifetime']);
+            unset($jar['expire']);
+            $jar['httponly'] = false;
+            setcookie($this->getCookieName('uals'), $this->ua_login_state, $jar);
         }
 
         return $this->ua_login_state;
