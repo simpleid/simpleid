@@ -27,7 +27,7 @@ use SimpleID\Crypt\Random;
 use SimpleID\Module;
 use SimpleID\Protocols\HTTPResponse;
 use SimpleID\Protocols\OAuth\Authorization;
-use SimpleID\Protocols\OAuth\OAuthProtectedResource;
+use SimpleID\Protocols\OAuth\OAuthProtectedResourceModule;
 use SimpleID\Protocols\OAuth\Response;
 use SimpleID\Store\StoreManager;
 use SimpleID\Util\RateLimiter;
@@ -39,7 +39,7 @@ use SimpleID\Util\Events\BaseDataCollectionEvent;
  *
  * @link http://openid.net/specs/openid-connect-registration-1_0.html
  */
-class ConnectClientRegistrationModule extends OAuthProtectedResource {
+class ConnectClientRegistrationModule extends OAuthProtectedResourceModule {
 
     const CLIENT_REGISTRATION_INIT_SCOPE = 'tag:simpleid.sf.net,2014:client_register:init';
     const CLIENT_REGISTRATION_ACCESS_SCOPE = 'tag:simpleid.sf.net,2014:client_register:access';

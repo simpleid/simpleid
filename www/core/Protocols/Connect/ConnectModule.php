@@ -29,7 +29,7 @@ use SimpleID\Base\ScopeInfoCollectionEvent;
 use SimpleID\Protocols\HTTPResponse;
 use SimpleID\Protocols\ProtocolResult;
 use SimpleID\Protocols\OAuth\OAuthEvent;
-use SimpleID\Protocols\OAuth\OAuthProtectedResource;
+use SimpleID\Protocols\OAuth\OAuthProtectedResourceModule;
 use SimpleID\Protocols\OAuth\OAuthAuthRequestEvent;
 use SimpleID\Protocols\OAuth\OAuthAuthGrantEvent;
 use SimpleID\Protocols\OAuth\OAuthTokenGrantEvent;
@@ -47,9 +47,9 @@ use \Web;
 /**
  * Module for authenticating with OpenID Connect.
  */
-class ConnectModule extends OAuthProtectedResource implements ProtocolResult {
+class ConnectModule extends OAuthProtectedResourceModule implements ProtocolResult {
     /**
-     * @see SimpleID\Protocols\OAuth\OAuthProtectedResource::$oauth_include_request_body
+     * @see SimpleID\Protocols\OAuth\OAuthProtectedResourceModule::$oauth_include_request_body
      */
     protected $oauth_include_request_body = true;
 

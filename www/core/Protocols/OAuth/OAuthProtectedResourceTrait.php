@@ -2,7 +2,7 @@
 /*
  * SimpleID
  *
- * Copyright (C) Kelvin Mo 2014-2026
+ * Copyright (C) Kelvin Mo 2026
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public
@@ -27,40 +27,32 @@ use SimpleID\Module;
 use SimpleID\ModuleManager;
 
 /**
- * Base class for SimpleID modules providing access to resources protected
- * by OAuth.
+ * Trait containing various convenience functions to {@link OAuthManager}
+ * and its methods for modules which implements OAuth protected resource
+ * endpoints.
+ * 
+ * Classes using this trait should call {@link initOAuth()} early on
+ * in its lifecycle to detect and populate any OAuth access tokens.
  *
- * This class contains various convenience functions to {@link OAuthManager}
- * and its methods.
  */
-class OAuthProtectedResource extends Module {
+trait OAuthProtectedResourceTrait {
 
     /**
-     * @var OAuthManager the OAuth manager
+     * @var ?OAuthManager the OAuth manager
      */
-    protected $oauth;
+    protected $oauth = null;
 
     /**
-     * @var bool whether to detect access tokens from the request body
-     */
-    protected $oauth_include_request_body = false;
-
-
-    public function __construct() {
-        parent::__construct();
-        $this->oauth = OAuthManager::instance();
-    }
-
-    /**
-     * FatFree Framework event handler.
+     * Initialises the OAuth manager and authenticates the OAuth access token
+     * included in the request.
      *
-     * This event handler initialises the user system.  It starts the PHP session
-     * and loads data for the currently logged-in user, if any.
-     *
+     * @param bool $include_request_body if true, also detects access tokens
+     * from the request body
      * @return void
      */
-    public function beforeroute() {
-        $this->oauth->initAccessToken($this->oauth_include_request_body);
+    public function initOAuth($include_request_body = false) {
+        $this->oauth = OAuthManager::instance();
+        $this->oauth->initAccessToken($include_request_body);
     }
 
     /**
@@ -136,14 +128,16 @@ class OAuthProtectedResource extends Module {
      * message
      * @param string $format the format of the error message
      * @param int $status the HTTP status to send
+     * @param ?callable(string): void $render_func function to render HTML
      * @return void
      */
-    protected function unauthorizedError($error, $error_description = NULL, $additional = [], $format = 'html', $status = 401) {
-        $this->f3->status($status);
+    protected function renderUnauthorizedError($error, $error_description = NULL, $additional = [], $format = 'html', $status = 401, ?callable $render_func = null) {
+        $f3 = \Base::instance();
+        $f3->status($status);
 
         if ($error) {
             $header = 'WWW-Authenticate: Bearer ';
-            $header .= 'realm="' . addcslashes($this->f3->get('REALM'), '"') . '", ';
+            $header .= 'realm="' . addcslashes($f3->get('REALM'), '"') . '", ';
             $header .= 'error="' . addcslashes($error, '"') . '"';
             if ($error_description != NULL) $header .= ', error_description="' . addcslashes($error_description, '"') . '"';
             foreach ($additional as $param => $value) {
@@ -162,7 +156,11 @@ class OAuthProtectedResource extends Module {
                 break;
             case 'html':
             default:
-                $this->fatalError($error_description, 400);
+                if ($render_func != null) {
+                    $render_func($error_description);
+                } else {
+                    print $error_description;
+                }
                 break;
         }
         exit;
