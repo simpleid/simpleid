@@ -193,6 +193,24 @@ class StoreManager extends Prefab {
     }
 
     /**
+     * Returns whether an item with a specified item ID exists.
+     *
+     * @param string $type the item type
+     * @param string $id the identifier of the item to load
+     * @return bool true if the item exists
+     */
+    public function exists(string $type, string $id): bool {
+        $result = false;
+        $stores = $this->getStores($type, self::CAPABILITY_READ);
+        foreach ($stores as $store) {
+            $result = $store->exists($type, $id);
+            if ($result == true) continue;
+        }
+
+        return $result;
+    }
+
+    /**
      * Loads an item for a specified item ID.
      *
      * The item ID must exist.  You should check whether the item ID exists with
