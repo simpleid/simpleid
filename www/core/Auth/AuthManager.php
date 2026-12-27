@@ -128,6 +128,16 @@ class AuthManager extends Prefab {
      */
     const MODE_VERIFY = self::AUTH_LEVEL_VERIFIED;
 
+    /**
+     * Time to rotate the PHP session cookie
+     */
+    protected const SESSION_COOKIE_ROTATE_TIME = SIMPLEID_USER_PRESENT_EXPIRES_IN;
+
+    /**
+     * Maximum idle time before PHP session is removed
+     */
+    protected const IDLE_SESSION_EXPIRES_IN = SIMPLEID_SHORT_TOKEN_EXPIRES_IN;
+
     /** @var string|null */
     static private $cookie_prefix = null;
 
@@ -185,7 +195,7 @@ class AuthManager extends Prefab {
             $this->f3->sync('SESSION');
 
             // 2. Remove idle sessions and update last_active
-            if ($this->f3->exists('SESSION.last_active') && ($this->f3->get('SESSION.last_active') < $time - SIMPLEID_SHORT_TOKEN_EXPIRES_IN)) {
+            if ($this->f3->exists('SESSION.last_active') && ($this->f3->get('SESSION.last_active') < $time - self::IDLE_SESSION_EXPIRES_IN)) {
                 // Stale session or lost cookie, reset everything
                 $this->resetSession(false);
                 session_start();
@@ -199,7 +209,7 @@ class AuthManager extends Prefab {
             // 4. Refresh PHP session cookie
             if (!$this->f3->exists('SESSION.uasid_time')) {
                 $this->f3->set('SESSION.uasid_time', $time);
-            } elseif ($this->f3->get('SESSION.uasid_time') < $time - SIMPLEID_USER_PRESENT_EXPIRES_IN) {
+            } elseif ($this->f3->get('SESSION.uasid_time') < $time - self::SESSION_COOKIE_ROTATE_TIME) {
                 $this->refreshSession();
             }
         }
@@ -449,10 +459,11 @@ class AuthManager extends Prefab {
             $event = new LogoutEvent($user);
             \Events::instance()->dispatch($event);
 
+            $this->cache->clear(rawurlencode($user['uid']) . '.login');
+
             $this->logger->log(LogLevel::INFO, 'Logout: ' . $user['uid']);
         }
 
-        $this->cache->clear(rawurlencode($user['uid']) . '.login');
         $this->f3->clear('user');
         $this->auth_info = [];
 
