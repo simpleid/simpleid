@@ -211,7 +211,8 @@ class RememberMeAuthSchemeModule extends AuthSchemeModule {
      * The auto login cookie is also removed from the user agent.
      *
      * @param ?string $id the ID record to remove, or if null, remove all records for the user
-     * @param ?\SimpleID\Models\User $user 
+     * @param ?\SimpleID\Models\User $user the user to update, or null to update the
+     * current logged-in user
      * @return void
      */
     public function removeRecord($id = null, $user = null) {
@@ -243,6 +244,8 @@ class RememberMeAuthSchemeModule extends AuthSchemeModule {
      * @param string $id the ID of the series of auto login cookies,  Cookies
      * belonging to the same user and computer have the same ID.  If none is specified,
      * one will be generated
+     * @param ?\SimpleID\Models\User $user the user to update, or null to update the
+     * current logged-in user
      * @param int $ttl the time at which the record will expire.
      * @return void
      */
@@ -281,7 +284,7 @@ class RememberMeAuthSchemeModule extends AuthSchemeModule {
             uasort($records, fn($x, $y) => $y['last_activity'] <=> $x['last_activity']);
 
             $records = array_slice($records, 0, self::MAX_RECORDS - 1, true);
-            $user->set('rememberme.data') = $records;
+            $user->set('rememberme.data', $records);
         }
 
         $user->set('rememberme.data.' . $id, $data);
