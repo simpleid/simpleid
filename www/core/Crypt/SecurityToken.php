@@ -63,6 +63,9 @@ class SecurityToken {
     /** The maximum time in which a security token with OPTION_NONCE can be consumed */
     const NONCE_EXPIRES_IN = SIMPLEID_MEDIUM_TOKEN_EXPIRES_IN;
 
+    /** The item type for StoreManager */
+    const STORE_ITEM_TYPE = 'token';
+
     /** @var Branca the branca token generator */
     private $branca;
 
@@ -119,13 +122,12 @@ class SecurityToken {
         if (($this->data['o'] & self::OPTION_NONCE) == self::OPTION_NONCE) {
             if (!isset($this->data['i'])) return null;
 
-            $cache = \Cache::instance();
-            $cache_name = rawurlencode($this->data['i']) . '.token';
+            $store = StoreManager::instance();
 
-            if (!$cache->exists($cache_name)) return null;
-            $cache_token = $cache->get($cache_name);
-            $cache->clear($cache_name);
-            if (!hash_equals($cache_token, $token)) return null;
+            if (!$store->exists(self::STORE_ITEM_TYPE, $this->data['i'])) return null;
+            $store_token = $store->load(self::STORE_ITEM_TYPE, $this->data['i']);
+            $store->delete(self::STORE_ITEM_TYPE, $this->data['i']);
+            if (!hash_equals($store_token, $token)) return null;
         }
 
         if (!isset($this->data['p'])) return null;
@@ -184,9 +186,8 @@ class SecurityToken {
             $token = $this->branca->encode($compressed);
 
             if (($options & self::OPTION_NONCE) == self::OPTION_NONCE) {
-                $cache = \Cache::instance();
-                $cache_name = rawurlencode($this->data['i']) . '.token';
-                $cache->set($cache_name, $token, self::NONCE_EXPIRES_IN);
+                $store = StoreManager::instance();
+                $store->save(self::STORE_ITEM_TYPE, $this->data['i'], $token, self::NONCE_EXPIRES_IN);
             }
 
             return $token;

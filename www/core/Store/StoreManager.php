@@ -27,6 +27,7 @@ use \Prefab;
 use SimpleID\Base\CronEvent;
 use SimpleID\Crypt\Random;
 use SimpleID\Crypt\SecureString;
+use SimpleID\Crypt\SecurityToken;
 use SimpleID\Models\Client;
 use SimpleID\Models\User;
 use SimpleID\Protocols\Connect\ConnectDynamicClient;
@@ -134,7 +135,15 @@ class StoreManager extends Prefab {
      */
     public function initStores() {
         $serializer = Serializer::instance();
-        // Register builtin types
+
+        /* Register builtin types
+         *
+         * We do the registrations here because these types are not implemented
+         * in modules. When garbage collection occurs, only types registered here
+         * and those returned by the StoreCollectionEvent are registered.
+         */
+        $this->addExpirableType(SecurityToken::STORE_ITEM_TYPE);
+
         $serializer->registerStorableTypes([
             'user_cfg' => ['version' => 1, 'expected_classes' => [User::class]],
             'client' => ['version' => 1, 'expected_classes' => [Client::class, RelyingParty::class, OAuthDynamicClient::class, ConnectDynamicClient::class]],
