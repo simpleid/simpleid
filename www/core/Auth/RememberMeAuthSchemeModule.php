@@ -22,6 +22,7 @@
 
 namespace SimpleID\Auth;
 
+use \Cache;
 use Psr\Log\LogLevel;
 use SimpleID\Auth\CredentialEvent;
 use SimpleID\Auth\LoginFormBuildEvent;
@@ -36,8 +37,9 @@ use SimpleID\Util\UI\Template;
  * An authentication scheme that provides automatic authentication
  * via a cookie stored in the user agent.
  * 
- * @phpstan-type _RememberMeCookieData array{typ: string, id: string, uid: string, th: string}
- * @phpstan-type _RememberMeData array{expires: int, uaid: string, token: string, created_time: int, last_activity: int}
+ * @phpstan-type _RememberMeCookieData array{typ: string, id: string, uid: string, tk: string}
+ * @phpstan-type _RememberMeData array{expires: int, uaid: string, token_hash: string, created_time: int, last_activity: int}
+ * @phpstan-import-type _SessionServerData from AuthManager
  * 
  */
 class RememberMeAuthSchemeModule extends AuthSchemeModule {
@@ -77,7 +79,7 @@ class RememberMeAuthSchemeModule extends AuthSchemeModule {
         /** @var _RememberMeCookieData $cookie_data */
         $cookie_data = $token->getPayload($cookie);
 
-        if ($cookie_data === null) {
+        if (($cookie_data === null) || !isset($cookie_data['typ']) || !isset($cookie_data['uid']) || !isset($cookie_data['id']) || !isset($cookie_data['tk'])) {
             $this->logger->log(LogLevel::NOTICE, 'Automatic login: Invalid token - clearing');
             $this->removeRecord();
             return;
@@ -88,6 +90,8 @@ class RememberMeAuthSchemeModule extends AuthSchemeModule {
         $this->logger->log(LogLevel::DEBUG, 'Automatic login token detected', $cookie_data);
 
         $store = StoreManager::instance();
+        $cache = Cache::instance();
+        $cache_name = rawurlencode($cookie_data['uid']) . '.login';
 
         // Load the user
         $test_user = $store->loadUser($cookie_data['uid']);
@@ -100,10 +104,12 @@ class RememberMeAuthSchemeModule extends AuthSchemeModule {
         $data = $test_user->get('rememberme.data.' . $cookie_data['id']);
         if ($data == null) {
             $this->logger->log(LogLevel::WARNING, 'Automatic login record not found: ' . $cookie_data['id']);
+            // Clear the cookie
+            $this->f3->set('COOKIE.' . $this->cookie_name, '', -SIMPLEID_SHORT_TOKEN_EXPIRES_IN);
             return;
         }
 
-        if(!hash_equals(hash('sha256', $data['token']), $cookie_data['th'])) {
+        if(!hash_equals($data['token_hash'], hash('sha256', $cookie_data['tk']))) {
             $this->logger->log(LogLevel::WARNING, 'Automatic login: Token does not match - clearing');
             $this->removeRecord($cookie_data['id'], $test_user);
             return;
@@ -121,10 +127,20 @@ class RememberMeAuthSchemeModule extends AuthSchemeModule {
             return;
         }
 
+        if ($cache->exists($cache_name)) {
+            // There may be an existing session. We only accept if it is the same UAID as we will be taking
+            // over that session.
+            /** @var _SessionServerData $server_data */
+            $server_data = $cache->get($cache_name);
+            if ($server_data['uaid'] != $this->auth->assignUAID()) {
+                $this->logger->log(LogLevel::NOTICE, 'Automatic login: Token accepted, but existing concurrent session');
+                // OPTIONAL - set UI message
+                return;
+            }
+        }
+
         $this->logger->log(LogLevel::INFO, 'Automatic login token accepted for ' . $cookie_data['uid']);
         $this->updateRecord($cookie_data['id'], $test_user);
-
-        // TODO - test for concurrent sessions to avoid ping-pong
 
         $event->setUser($test_user, static::class);
         $event->setAuthLevel(AuthManager::AUTH_LEVEL_NON_INTERACTIVE);
@@ -189,9 +205,9 @@ class RememberMeAuthSchemeModule extends AuthSchemeModule {
             $cookie = $this->f3->get('COOKIE.' . $this->cookie_name);
 
             $token = new SecurityToken();
-            /** @var _RememberMeCookieData $cookie_data */
+            /** @var ?_RememberMeCookieData $cookie_data */
             $cookie_data = $token->getPayload($cookie);
-            $this->removeRecord($cookie_data['id']);
+            if ($cookie_data != null) $this->removeRecord($cookie_data['id']);
         }
     }
 
@@ -262,6 +278,7 @@ class RememberMeAuthSchemeModule extends AuthSchemeModule {
             $id = $rand->id();
 
             $expires = $time + $ttl;
+            /** @var _RememberMeData $data */
             $data = [
                 'created_time' => $time,
                 'expires' => $expires,
@@ -270,6 +287,7 @@ class RememberMeAuthSchemeModule extends AuthSchemeModule {
         } else {
             $this->logger->log(LogLevel::DEBUG, 'Automatic login token renewed for ' . $user['uid']);
 
+            /** @var _RememberMeData $data */
             $data = $user->get('rememberme.data.' . $id);
         }
 
@@ -277,7 +295,7 @@ class RememberMeAuthSchemeModule extends AuthSchemeModule {
 
         $token = $rand->secret();
         $token_hash = hash('sha256', $token);
-        $data['token'] = $token;
+        $data['token_hash'] = $token_hash;
 
         if ($user->exists('rememberme.data') && (count($user->get('rememberme.data')) > self::MAX_RECORDS - 1)) {
             $records = $user->get('rememberme.data');
@@ -295,13 +313,13 @@ class RememberMeAuthSchemeModule extends AuthSchemeModule {
             'typ' => 'rememberme',
             'id' => $id,
             'uid' => $user['uid'],
-            'th' => $token_hash,
+            'tk' => $token,
         ];
         
         $token = new SecurityToken();
-        $cookie = $token->generate($data);
+        $cookie = $token->generate($cookie_data);
         
-        $this->f3->set('COOKIE.' . $this->cookie_name, $cookie_data, SIMPLEID_LONG_TOKEN_EXPIRES_IN);
+        $this->f3->set('COOKIE.' . $this->cookie_name, $cookie, SIMPLEID_LONG_TOKEN_EXPIRES_IN);
     }
 }
 ?>

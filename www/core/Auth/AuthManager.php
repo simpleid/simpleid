@@ -68,6 +68,7 @@ use SimpleID\Util\Forms\FormState;
  *    the {@link AuthModule}.
  * 
  * @phpstan-type _AuthInfo array{uid: string, level: int, modules: array<string>, time: int, acr?: array<int|string>}
+ * @phpstan-type _SessionServerData array{psid: string, uaid: string, renewed_time: int}
  */
 class AuthManager extends Prefab {
     const AUTH_LEVEL_SESSION = 0;
@@ -137,6 +138,11 @@ class AuthManager extends Prefab {
      * Maximum idle time before PHP session is removed
      */
     protected const IDLE_SESSION_EXPIRES_IN = SIMPLEID_SHORT_TOKEN_EXPIRES_IN;
+
+    /**
+     * Time to rotate the server login data
+     */
+    protected const SERVER_DATA_ROTATE_TIME = self::IDLE_SESSION_EXPIRES_IN / 2;
 
     /** @var string|null */
     static private $cookie_prefix = null;
@@ -238,6 +244,10 @@ class AuthManager extends Prefab {
      * @return void
      */
     public function resetSession(bool $remove_session_cookie = true) {
+        if ($this->f3->exists('SESSION.auth.uid')) {
+            $this->cache->clear(rawurlencode($this->f3->get('SESSION.auth.uid')) . '.login');
+        }
+
         session_unset();            // Clears $_SESSION
         $this->f3->sync('SESSION'); // Removes $_SESSION from F3 hive
         session_destroy();
@@ -269,15 +279,33 @@ class AuthManager extends Prefab {
      * @return void
      */
     public function initUser($allow_non_interactive = true, bool $write_session_data = true) {
+        $user_inited = false;
         $this->logger->log(LogLevel::DEBUG, 'SimpleID\Auth\AuthManager->initUser');
 
-        if ($this->f3->exists('SESSION.auth') && ($this->cache->get(rawurlencode($this->f3->get('SESSION.auth.uid')) . '.login') == $this->psid)) {
-            $this->auth_info = $this->f3->get('SESSION.auth');
+        if ($this->f3->exists('SESSION.auth.uid')) {
+            $cache_name = rawurlencode($this->f3->get('SESSION.auth.uid')) . '.login';
+            $time = time();
 
-            $store = StoreManager::instance();
-            $user = $store->loadUser($this->auth_info['uid']);
-            $this->f3->set('user', $user);
-        } elseif ($allow_non_interactive) {
+            /** @var ?_SessionServerData $server_data */
+            $server_data = $this->cache->get($cache_name);
+
+            if (($server_data != null) && ($server_data['psid'] == $this->psid)) {
+                $this->auth_info = $this->f3->get('SESSION.auth');
+
+                $store = StoreManager::instance();
+                $user = $store->loadUser($this->auth_info['uid']);
+                $this->f3->set('user', $user);
+
+                if ($server_data['renewed_time'] < $time - self::SERVER_DATA_ROTATE_TIME) {
+                    $server_data['renewed_time'] = $time;
+                    $this->cache->set($cache_name, $server_data, self::IDLE_SESSION_EXPIRES_IN);
+                }
+
+                $user_inited = true;
+            }
+        }
+
+        if (!$user_inited && $allow_non_interactive) {
             $event = new NonInteractiveAuthEvent();
             \Events::instance()->dispatch($event);
 
@@ -379,6 +407,7 @@ class AuthManager extends Prefab {
         $level = $result->getAuthLevel();
         $modules = $result->getAuthModuleNames();
         $acr = $result->getACR();
+        $time = time();
 
         if ($user == null) {
             if (isset($form_state['uid'])) {
@@ -395,7 +424,7 @@ class AuthManager extends Prefab {
             'uid' => $user['uid'],
             'level' => $level,
             'modules' => $modules,
-            'time' => time()
+            'time' => $time
         ];
         if (count($acr) > 0) $this->auth_info['acr'] = $acr;
 
@@ -405,7 +434,15 @@ class AuthManager extends Prefab {
             $this->assignPersistentSessionID(true);
             $this->assignUALoginState(true);
             $this->f3->set('SESSION.auth', $this->auth_info);
-            $this->cache->set(rawurlencode($user['uid']) . '.login', $this->psid);
+
+            /** @var _SessionServerData $server_data */
+            $server_data = [
+                'psid' => $this->psid,
+                'uaid' => $this->assignUAID(),
+                'renewed_time' => $time
+            ];
+
+            $this->cache->set(rawurlencode($user['uid']) . '.login', $server_data, self::IDLE_SESSION_EXPIRES_IN);
         }
         if ($level > self::AUTH_LEVEL_NON_INTERACTIVE)
             $this->logger->log(LogLevel::INFO, 'Login successful: ' . $user['uid']);
