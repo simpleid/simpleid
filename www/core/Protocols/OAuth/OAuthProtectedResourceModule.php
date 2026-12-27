@@ -67,7 +67,7 @@ class OAuthProtectedResourceModule extends Module {
         $render_func = function($error_description) use ($status): void {
             $this->fatalError($error_description, $status);
         };
-        $this->renderAuthorizedError($error, $error_description, $additional, $format, $status, $render_func);
+        $this->renderUnauthorizedError($error, $error_description, $additional, $format, $status, $render_func);
     }
 }
 

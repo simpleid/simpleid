@@ -131,7 +131,7 @@ trait OAuthProtectedResourceTrait {
      * @param ?callable(string): void $render_func function to render HTML
      * @return void
      */
-    protected function renderAuthorizedError($error, $error_description = NULL, $additional = [], $format = 'html', $status = 401, ?callable $render_func = null) {
+    protected function renderUnauthorizedError($error, $error_description = NULL, $additional = [], $format = 'html', $status = 401, ?callable $render_func = null) {
         $f3 = \Base::instance();
         $f3->status($status);
 
