@@ -97,6 +97,8 @@ class ConnectModule extends OAuthProtectedResource implements ProtocolResult {
         $auth = AuthManager::instance();
         $auth->initSession();
         $auth->initUser(write_session_data: false);
+
+        parent::beforeroute();
     }
 
     /**
