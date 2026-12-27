@@ -63,12 +63,12 @@ class AuthModule extends Module {
      * FatFree Framework event handler.
      *
      * This module does not use the default event handler provided by {@link SimpleID\Module},
-     * as it needs to disable the automatic authentication.
+     * as it needs to disable the automatic authentication and enable writing of session data.
      *
      */
     public function beforeroute() {
         $this->auth->initSession();
-        $this->auth->initUser(false);
+        $this->auth->initUser(false, false);
     }
 
     /**
@@ -291,6 +291,10 @@ class AuthModule extends Module {
     public function logout($f3, $params) {
         $params['destination'] = (isset($params['*'])) ? $params['*'] : '';
         $this->f3->set('PARAMS.destination', $params['destination']);
+
+        if ($this->f3->exists('HEADERS.Sec-Fetch-Site') && ($this->f3->get('HEADERS.Sec-Fetch-Site') == 'cross-site')) {
+            $this->fatalError($this->f3->get('intl.core.common.invalid_tk'), 403);
+        }
 
         // Require HTTPS, redirect if necessary
         $this->checkHttps('redirect', true);

@@ -87,6 +87,19 @@ class ConnectModule extends OAuthProtectedResource implements ProtocolResult {
     }
 
     /**
+     * FatFree Framework event handler.
+     *
+     * This module does not use the default event handler provided by {@link SimpleID\Module},
+     * as it needs to enable writing of session data in order to log out.
+     *
+     */
+    public function beforeroute() {
+        $auth = AuthManager::instance();
+        $auth->initSession();
+        $auth->initUser(write_session_data: false);
+    }
+
+    /**
      * Resolves an OpenID Connect authorisation request by decoding any
      * `request` and `request_uri` parameters.
      *

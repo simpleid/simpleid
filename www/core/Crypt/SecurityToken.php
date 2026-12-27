@@ -23,6 +23,7 @@ namespace SimpleID\Crypt;
 
 use Branca\Branca;
 use JsonException;
+use SimpleID\Auth\AuthManager;
 use SimpleID\Store\StoreManager;
 
 /**
@@ -44,6 +45,8 @@ use SimpleID\Store\StoreManager;
  * - `s` (optional) - the session ID
  * 
  * @see https://github.com/tuupola/branca-spec
+ * 
+ * @phpstan-type _SecurityTokenData array{i: string, o: int, p: mixed, s?: string}
  */
 class SecurityToken {
     /** @var string */
@@ -63,7 +66,7 @@ class SecurityToken {
     /** @var Branca the branca token generator */
     private $branca;
 
-    /** @var array<string, mixed> the data (i.e. payload plus headers) to be encoded in
+    /** @var _SecurityTokenData the data (i.e. payload plus headers) to be encoded in
      * the token */
     private $data = null;
 
@@ -107,8 +110,10 @@ class SecurityToken {
         $this->data = json_decode($decompressed, true);
 
         if (($this->data['o'] & self::OPTION_BIND_SESSION) == self::OPTION_BIND_SESSION) {
-            if (!isset($this->data['s'])) return null;
-            if ($this->data['s'] != session_id()) return null;
+            $psid = AuthManager::instance()->assignPersistentSessionID();
+
+            if (!isset($this->data['s']) || ($psid == null)) return null;
+            if (!hash_equals($psid, $this->data['s'])) return null;
         }
 
         if (($this->data['o'] & self::OPTION_NONCE) == self::OPTION_NONCE) {
@@ -120,7 +125,7 @@ class SecurityToken {
             if (!$cache->exists($cache_name)) return null;
             $cache_token = $cache->get($cache_name);
             $cache->clear($cache_name);
-            if ($token != $cache_token) return null;
+            if (!hash_equals($cache_token, $token)) return null;
         }
 
         if (!isset($this->data['p'])) return null;
@@ -139,7 +144,7 @@ class SecurityToken {
      * string
      */
     public function verify($token, $expected, $ttl = null) {
-        return ($this->getPayload($token, $ttl) == $expected);
+        return hash_equals($expected, $this->getPayload($token, $ttl));
     }
 
     /**
@@ -156,13 +161,15 @@ class SecurityToken {
      */
     public function generate($payload, $options = self::OPTION_DEFAULT) {
         $rand = new Random();
+        $psid = AuthManager::instance()->assignPersistentSessionID();
+
         $this->data = [
             'i' => $rand->id(),
             'o' => $options,
             'p' => $payload
         ];
-        if (($options & self::OPTION_BIND_SESSION) == self::OPTION_BIND_SESSION) {
-            $this->data['s'] = session_id();
+        if ((($options & self::OPTION_BIND_SESSION) == self::OPTION_BIND_SESSION) && ($psid != null)) {
+            $this->data['s'] = $psid;
         }
 
         try {
