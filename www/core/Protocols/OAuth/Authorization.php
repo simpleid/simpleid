@@ -286,7 +286,7 @@ class Authorization implements Storable {
      * @return array<string, string|int> an array of parameters that can be included in the OAuth token
      * endpoint response
      */
-    public function issueTokens($scope = [], $expires_in = Token::TTL_PERPETUAL, $grant = null, $additional = []) {
+    public function issueTokens($scope = [], $expires_in = SIMPLEID_SHORT_TOKEN_EXPIRES_IN, $grant = null, $additional = []) {
         $results = $this->issueAccessToken($scope, $expires_in, $grant, $additional);
         
         if ($this->issue_refresh_token) {
@@ -308,7 +308,7 @@ class Authorization implements Storable {
      * @return array<string, string|int> an array of parameters that can be included in the OAuth token
      * endpoint response
      */
-    public function issueAccessToken($scope = [], $expires_in = Token::TTL_PERPETUAL, $grant = null, $additional = []) {
+    public function issueAccessToken($scope = [], $expires_in = SIMPLEID_SHORT_TOKEN_EXPIRES_IN, $grant = null, $additional = []) {
         $results = [];
 
         $token = AccessToken::create($this, $scope, $expires_in, $grant, $additional);

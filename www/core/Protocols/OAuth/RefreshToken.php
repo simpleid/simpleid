@@ -81,7 +81,7 @@ class RefreshToken extends Token implements TokenGrantType {
      */
     static public function create($authorization, $scope = [], $source = NULL, $additional = []) {
         $token = new RefreshToken();
-        $token->init($authorization, $scope, Token::TTL_PERPETUAL, $source, $additional);
+        $token->init($authorization, $scope, SIMPLEID_LONG_TOKEN_EXPIRES_IN, $source, $additional);
         $token->encode();
         $token->is_parsed = true;
         return $token;
