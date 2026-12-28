@@ -127,6 +127,10 @@ class StoreManagerTestStore implements WriteableStoreInterface {
     }
 
     public function gc() {}
+
+    public function list($type) {
+        return array_keys($this->items[$type]);
+    }
 }
 
 /**
