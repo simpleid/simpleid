@@ -144,7 +144,10 @@ class SecurityToken {
      * string
      */
     public function verify($token, $expected, $ttl = null) {
-        return hash_equals($expected, $this->getPayload($token, $ttl));
+        $payload = $this->getPayload($token, $ttl);
+        // We don't return immediately to prevent timing attacks
+        if ($payload == null) $payload = str_repeat("\0", strlen($expected));
+        return hash_equals($expected, $payload);
     }
 
     /**
