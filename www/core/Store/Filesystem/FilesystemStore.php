@@ -110,7 +110,7 @@ class FilesystemStore extends AbstractFilesystemStore implements WriteableStoreI
             foreach ($expirable_types as $type) {
                 if (str_ends_with($file, '.' . $type)) {
                     // Reading them automatically garbage collects.
-                    $id = rawurldecode($file);
+                    $id = rawurldecode(basename($file, '.' . $type));
                     try {
                         $this->readValue($type, $id);
                     } catch (StoreException $e) {
