@@ -24,6 +24,7 @@ namespace SimpleID\Store;
 
 use \Base;
 use \Prefab;
+use SimpleID\Auth\AuthManager;
 use SimpleID\Base\CronEvent;
 use SimpleID\Crypt\Random;
 use SimpleID\Crypt\SecureString;
@@ -143,6 +144,7 @@ class StoreManager extends Prefab {
          * and those returned by the StoreCollectionEvent are registered.
          */
         $this->addExpirableType(SecurityToken::STORE_ITEM_TYPE);
+        $this->addExpirableType(AuthManager::SESSION_SERVER_DATA_ITEM_TYPE);
 
         $serializer->registerStorableTypes([
             'user_cfg' => ['version' => 1, 'expected_classes' => [User::class]],
