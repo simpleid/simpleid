@@ -44,6 +44,17 @@ class StaticYamlStore extends AbstractFilesystemStore {
         }
     }
 
+    public function list($type) {
+        switch ($type) {
+            case 'client':
+            case 'user':
+                return $this->listIDs('.' . $type . '.yml');
+
+            default:
+                return [];
+        }
+    }
+
     public function exists($type, $id) {
         switch ($type) {
             case 'client':

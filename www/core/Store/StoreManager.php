@@ -202,6 +202,25 @@ class StoreManager extends Prefab {
     }
 
     /**
+     * Returns an array of item IDs for a particular item type.
+     * 
+     * Note that item IDs may be returned naively. That is, there is no verification that
+     * any of the item IDs may contain valid data (e.g. the item may have expired).
+     * 
+     * @param string $type the item type
+     * @return array<string> a list of item IDs
+     */
+    public function list(string $type): array {
+        $result = [];
+        $stores = $this->getStores($type, self::CAPABILITY_READ);
+        foreach ($stores as $store) {
+            $result = array_merge($result, $store->list($type));
+        }
+
+        return array_unique($result);
+    }
+
+    /**
      * Returns whether an item with a specified item ID exists.
      *
      * @param string $type the item type

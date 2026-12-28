@@ -59,6 +59,20 @@ abstract class AbstractFilesystemStore implements StoreInterface {
     }
 
     /**
+     * List the store IDs with file names containing the specified suffix.
+     * 
+     * @param string $suffix the suffix (including the dot) to search
+     * @return array<string> an array of IDs whose file name ends with the specified suffix
+     */
+    protected function listIDs(string $suffix): array {
+        $scan = scandir($this->dir);
+        if ($scan === false) return [];
+
+        $filenames = array_values(array_filter($scan, fn($file) => str_ends_with($file, $suffix)));
+        return array_map(fn($file) => rawurldecode(basename($file, $suffix)), $filenames);
+    }
+
+    /**
      * Returns whether $haystack contains or equals to $needle.
      * 
      * If $haystack is a scalar, then this function returns whether $needle equals
