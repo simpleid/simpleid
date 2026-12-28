@@ -355,7 +355,8 @@ class ConnectModule extends OAuthProtectedResourceModule implements ProtocolResu
         $response = $event->getResponse();
 
         if (($event->getGrantType() == 'authorization_code') && isset($auth->additional['id_token_claims'])) {
-            $client = $this->oauth->getClient();
+            /** @var \SimpleID\Protocols\OAuth\OAuthClient $client */
+            $client = $auth->getClient();
             $claims = $auth->additional['id_token_claims'];
             $access_token = $response['access_token'];
             
