@@ -307,6 +307,7 @@ class AuthModule extends Module {
             } else {
                 $this->loginForm($params);
             }
+            return;
         }
 
         $this->auth->logout();
