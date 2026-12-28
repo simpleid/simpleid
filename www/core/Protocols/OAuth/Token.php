@@ -23,8 +23,8 @@ namespace SimpleID\Protocols\OAuth;
 
 use Branca\Branca;
 use SimpleID\Crypt\Random;
+use SimpleID\Store\Storable;
 use SimpleID\Store\StoreManager;
-use SimpleID\Util\SecureString;
 
 /**
  * An OAuth access or refresh token.
@@ -36,8 +36,13 @@ use SimpleID\Util\SecureString;
  * making further calls to the SimpleID server.
  *
  * This class cannot be instantiated directly.  It can only be created by its subclasses.
+ * 
+ * @phpstan-type _TokenServerData array{id: string, type: string, fqaid: string, scope: array<string>, expire?: int, grant_ref?: string, additional: array<string, mixed>, ...}
  */
 abstract class Token {
+    /** The item type for StoreManager. Note that this item type refers to the server data array that is stored, and not the Token class. */
+    const STORE_ITEM_TYPE = 'oauth_token';
+
     /** The separator between the token ID and the source reference */
     const GRANT_REF_SEPARATOR = '~';
 
@@ -230,8 +235,7 @@ abstract class Token {
      * @return void
      */
     public function revoke() {
-        $cache = \Cache::instance();
-        $cache->clear($this->getCacheKey());
+        StoreManager::instance()->delete(self::STORE_ITEM_TYPE, $this->getServerDataStoreId());
     }
 
     /**
@@ -245,7 +249,7 @@ abstract class Token {
      * @return void
      */
     public static function revokeAll($authorization, $grant = null) {
-        $cache = \Cache::instance();
+        $store = StoreManager::instance();
 
         if ($grant != null) {
             if ($grant instanceof TokenGrantType) {
@@ -261,21 +265,27 @@ abstract class Token {
             $suffix = ''; 
         }
         
-        $suffix .= '.' . $authorization->getFullyQualifiedID() . '.oauth_token';
-        $cache->reset($suffix);
+        $suffix .= '.' . $authorization->getFullyQualifiedID();
+
+        $all_token_ids = $store->list(self::STORE_ITEM_TYPE);
+        $token_ids = array_filter($all_token_ids, fn($id) => str_ends_with($id, $suffix));
+
+        foreach ($token_ids as $id) {
+            $store->delete(self::STORE_ITEM_TYPE, $id);
+        }
     }
 
     /**
-     * Returns the key used to store data for this token in the FatFree cache
+     * Returns the ID used to store the server data for this token.
      *
-     * @return string the key
+     * @return string the ID
      */
-    protected function getCacheKey() {
+    protected function getServerDataStoreId() {
         $key = $this->id;
         if ($this->grant_ref != NULL) {
             $key .= self::GRANT_REF_SEPARATOR . $this->grant_ref;
         }
-        $key .= '.' . $this->authorization->getFullyQualifiedID() . '.oauth_token';
+        $key .= '.' . $this->authorization->getFullyQualifiedID();
         return $key;
     }
 
@@ -286,7 +296,6 @@ abstract class Token {
      */
     protected function parse() {
         $store = StoreManager::instance();
-        $cache = \Cache::instance();
 
         try {
             $message = $this->branca->decode($this->encoded);
@@ -306,7 +315,8 @@ abstract class Token {
             if ($this->authorization == NULL) return;
             if ($this->authorization->getAuthState() != $auth_state) return;
 
-            $server_data = $cache->get($this->getCacheKey());
+            /** @var ?_TokenServerData $server_data */
+            $server_data = $store->load(self::STORE_ITEM_TYPE, $this->getServerDataStoreId());
             if ($server_data === false) return;
             if (base64_encode(hash('sha256', serialize($server_data), true)) !== $token_data[self::KEY_CACHE_HASH]) return;
             $this->additional = $server_data['additional'];
@@ -325,10 +335,11 @@ abstract class Token {
      * @return void
      */
     protected function encode($server_data = [], $token_data = []) {
-        $cache = \Cache::instance();
+        $store = StoreManager::instance();
         
         $fqaid = $this->authorization->getFullyQualifiedID();
 
+        /** @var _TokenServerData $server_data */
         $server_data = array_merge([
             'id' => $this->id,
             'type' => $this->getType(),
@@ -353,7 +364,7 @@ abstract class Token {
             $token_data[self::KEY_GRANTREF] = $this->grant_ref;
         }
 
-        $cache->set($this->getCacheKey(), $server_data, ($this->expire != NULL) ? $this->expire - time() : 0);
+        $store->save(self::STORE_ITEM_TYPE, $this->getServerDataStoreId(), $server_data, ($this->expire != NULL) ? $this->expire - time() : 0);
         $token_data[self::KEY_CACHE_HASH] = base64_encode(hash('sha256', serialize($server_data), true));
 
         $json = json_encode($token_data);
