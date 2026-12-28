@@ -23,15 +23,18 @@
 namespace SimpleID\Protocols\OpenID;
 
 use \SimpleID\Crypt\Random;
+use SimpleID\Store\Storable;
 
 
 /**
  * A class representing an OpenID association.
  */
-class Association {
+class Association implements Storable {
 
     const ASSOCIATION_PRIVATE = 2;
     const ASSOCIATION_SHARED = 1;
+
+    const STORE_ITEM_TYPE = 'openid_association';
 
     /** @var string the association handle */
     private $assoc_handle;
@@ -60,7 +63,7 @@ class Association {
      * @param string $assoc_type a valid OpenID association type
      * @link http://openid.net/specs/openid-authentication-1_1.html#anchor14, http://openid.net/specs/openid-authentication-2_0.html#anchor20
      */
-    function __construct($mode = self::ASSOCIATION_SHARED, $assoc_type = 'HMAC-SHA1') {
+    final function __construct($mode = self::ASSOCIATION_SHARED, $assoc_type = 'HMAC-SHA1') {
         $rand = new Random();        
         $assoc_types = self::getAssociationTypes();
         
@@ -157,6 +160,38 @@ class Association {
         $signature = hash_hmac($algo, $message->getSignatureBaseString(), $secret, true);
 
         return base64_encode($signature);
+    }
+
+
+    public function getStoreType(): string {
+        return self::STORE_ITEM_TYPE;
+    }
+
+    public function getStoreID(): string {
+        return $this->assoc_handle;
+    }
+
+    public function setStoreID($id): void {
+        $this->assoc_handle = $id;
+    }
+
+    public function getStoreData(): array {
+        return [
+            'assoc_type' => $this->assoc_type,
+            'mac_key' => $this->mac_key,
+            'created' => $this->created,
+            'private' => $this->private,
+        ];
+    }
+
+    public static function fromStoreData(array $data): static {
+        $association = new static();
+        $association->assoc_type = $data['assoc_type'];
+        $association->mac_key = $data['mac_key'];
+        $association->created = $data['created'];
+        $association->private = $data['private'];
+
+        return $association;
     }
 
     /**
