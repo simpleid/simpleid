@@ -552,6 +552,7 @@ class StoreManager extends Prefab {
                 if (($info['capabilities'] & self::CAPABILITY_WRITE) !== 0) {
                     /** @var WriteableStoreInterface $store */
                     $store = $info['module'];
+                    $event->addResult('Running garbage collection on ' . $store::class);
                     $store->gc();
                 }
             }
