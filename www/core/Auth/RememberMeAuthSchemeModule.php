@@ -22,7 +22,6 @@
 
 namespace SimpleID\Auth;
 
-use \Cache;
 use Psr\Log\LogLevel;
 use SimpleID\Auth\CredentialEvent;
 use SimpleID\Auth\LoginFormBuildEvent;
@@ -90,8 +89,6 @@ class RememberMeAuthSchemeModule extends AuthSchemeModule {
         $this->logger->log(LogLevel::DEBUG, 'Automatic login token detected', $cookie_data);
 
         $store = StoreManager::instance();
-        $cache = Cache::instance();
-        $cache_name = rawurlencode($cookie_data['uid']) . '.login';
 
         // Load the user
         $test_user = $store->loadUser($cookie_data['uid']);
@@ -127,11 +124,11 @@ class RememberMeAuthSchemeModule extends AuthSchemeModule {
             return;
         }
 
-        if ($cache->exists($cache_name)) {
+        if ($store->exists(AuthManager::SESSION_SERVER_DATA_ITEM_TYPE, $cookie_data['uid'])) {
             // There may be an existing session. We only accept if it is the same UAID as we will be taking
             // over that session.
             /** @var _SessionServerData $server_data */
-            $server_data = $cache->get($cache_name);
+            $server_data = $store->load(AuthManager::SESSION_SERVER_DATA_ITEM_TYPE, $cookie_data['uid']);
             if ($server_data['uaid'] != $this->auth->assignUAID()) {
                 $this->logger->log(LogLevel::NOTICE, 'Automatic login: Token accepted, but existing concurrent session');
                 // OPTIONAL - set UI message

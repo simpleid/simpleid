@@ -63,6 +63,8 @@ class Authorization implements Storable {
     /** Separator for the authorisation ID and the authorisation state */
     const AUTH_STATE_SEPARATOR = '.';
 
+    const STORE_ITEM_TYPE = 'auth';
+
     /** @var string */
     private $id;
 
@@ -369,7 +371,7 @@ class Authorization implements Storable {
     }
 
     public function getStoreType() {
-        return 'oauth';
+        return self::STORE_ITEM_TYPE;
     }
 
     public function getStoreID() {

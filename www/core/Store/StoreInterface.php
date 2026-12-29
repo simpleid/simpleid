@@ -58,6 +58,17 @@ interface StoreInterface {
     public function find($type, $criteria, $value);
 
     /**
+     * Returns an array of item IDs for a particular item type.
+     * 
+     * Note that item IDs may be returned naively. That is, there is no verification that
+     * any of the item IDs may contain valid data (e.g. the item may have expired).
+     * 
+     * @param string $type the item type
+     * @return array<string> a list of item IDs
+     */
+    public function list($type);
+
+    /**
      * Reads an item.
      *
      * @param string $type the item type

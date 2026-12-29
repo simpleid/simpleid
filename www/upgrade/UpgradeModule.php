@@ -26,11 +26,11 @@ use Symfony\Component\Yaml\Yaml;
 use Composer\Semver\Comparator;
 use Composer\Semver\Semver;
 use SimpleID\Module;
-use SimpleID\ModuleManager;
 use SimpleID\Auth\AuthManager;
 use SimpleID\Crypt\Random;
-use SimpleID\Store\StoreManager;
 use SimpleID\Crypt\SecurityToken;
+use SimpleID\Store\StoreCollectionEvent;
+use SimpleID\Store\StoreManager;
 use SimpleID\Util\Events\BaseDataCollectionEvent;
 use SimpleID\Util\UI\Template;
 
@@ -101,9 +101,11 @@ class UpgradeModule extends Module {
         }
 
         $tpl = Template::instance();
-        $cache = \Cache::instance();
-        
-        $cache->reset('.upgrade');
+        $store = StoreManager::instance();
+
+        foreach ($store->list('upgrade') as $id) {
+            $store->delete('upgrade', $id);
+        }
 
         $list = $this->getUpgradeList();
         
@@ -130,7 +132,7 @@ class UpgradeModule extends Module {
             }
 
             $upgid = $rand->id();
-            $cache->set($upgid . '.upgrade', [ 'list' => $flattened_list ]);
+            $store->save('upgrade', $upgid, [ 'list' => $flattened_list ], SIMPLEID_MEDIUM_TOKEN_EXPIRES_IN);
             $this->f3->set('upgid', $upgid);
 
             $this->f3->set('display_list', $display_list);
@@ -172,7 +174,7 @@ class UpgradeModule extends Module {
     function applyStep() {
         header('Content-Type: application/json');
 
-        $cache = \Cache::instance();
+        $store = StoreManager::instance();
 
         $token = new SecurityToken();
         if (!$this->f3->exists('POST.step')) {
@@ -201,10 +203,10 @@ class UpgradeModule extends Module {
         /** @var int $step */
         $step = $payload['step'];
 
-        /** @var _UpgradeListCache|false $upgrades */
-        $upgrades = $cache->get($payload['upgid'] . '.upgrade');
+        /** @var ?_UpgradeListCache $upgrades */
+        $upgrades = $store->load('upgrade', $payload['upgid']);
 
-        if ($upgrades === false) {
+        if ($upgrades == null) {
             $this->f3->status(500);
             print json_encode([
                 'status' => 'error',
@@ -230,7 +232,7 @@ class UpgradeModule extends Module {
             return;
         }
 
-        $cache->set($upgid . '.upgrade', $upgrades);
+        $store->save('upgrade', $upgid, $upgrades, SIMPLEID_MEDIUM_TOKEN_EXPIRES_IN);
         
         $next = $token->generate([ 'upgid' => $upgid, 'step' => $step + 1 ], SecurityToken::OPTION_BIND_SESSION);
         if ($step < count($upgrades['list']) - 1) {
@@ -254,7 +256,7 @@ class UpgradeModule extends Module {
         global $upgrade_access_check;
         
         $tpl = Template::instance();
-        $cache = \Cache::instance();
+        $store = StoreManager::instance();
 
         $token = new SecurityToken();
         if (!$this->f3->exists('GET.tk')) {
@@ -270,11 +272,13 @@ class UpgradeModule extends Module {
 
         $upgid = $payload['upgid'];
         
-        /** @var _UpgradeListCache|false $upgrades */
-        $upgrades = $cache->get($upgid . '.upgrade');
-        $cache->reset('.upgrade');
+        /** @var ?_UpgradeListCache|false $upgrades */
+        $upgrades = $store->load('upgrade', $upgid);
+        foreach ($store->list('upgrade') as $id) {
+            $store->delete('upgrade', $id);
+        }
 
-        if ($upgrades === false) {
+        if ($upgrades == null) {
             return $this->fatalError($this->f3->get('intl.upgrade.upgrade_not_found'));
         }
 
@@ -393,6 +397,14 @@ class UpgradeModule extends Module {
         }
         
         return $list;
+    }
+
+    /**
+     * @see SimpleID\Store\StoreManager::initStores();
+     * @return void
+     */
+    public function onStoreCollectionEvent(StoreCollectionEvent $event) {
+        $event->addType('upgrade', expirable: true);
     }
 
     public function onUpgradeList(BaseDataCollectionEvent $event) {

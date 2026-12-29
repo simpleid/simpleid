@@ -66,6 +66,16 @@ class FilesystemStore extends AbstractFilesystemStore implements WriteableStoreI
         }
     }
 
+    public function list($type) {
+        switch ($type) {
+            case 'user':
+                // User identity data are not stored in this store
+                return [];
+            default:
+                return $this->listIDs('.' . $type);
+        }
+    }
+
     public function exists($type, $id) {
         switch ($type) {
             case 'user':

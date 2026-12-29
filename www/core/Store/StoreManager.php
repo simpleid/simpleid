@@ -24,9 +24,11 @@ namespace SimpleID\Store;
 
 use \Base;
 use \Prefab;
+use SimpleID\Auth\AuthManager;
 use SimpleID\Base\CronEvent;
 use SimpleID\Crypt\Random;
 use SimpleID\Crypt\SecureString;
+use SimpleID\Crypt\SecurityToken;
 use SimpleID\Models\Client;
 use SimpleID\Models\User;
 use SimpleID\Protocols\Connect\ConnectDynamicClient;
@@ -134,7 +136,16 @@ class StoreManager extends Prefab {
      */
     public function initStores() {
         $serializer = Serializer::instance();
-        // Register builtin types
+
+        /* Register builtin types
+         *
+         * We do the registrations here because these types are not implemented
+         * in modules. When garbage collection occurs, only types registered here
+         * and those returned by the StoreCollectionEvent are registered.
+         */
+        $this->addExpirableType(SecurityToken::STORE_ITEM_TYPE);
+        $this->addExpirableType(AuthManager::SESSION_SERVER_DATA_ITEM_TYPE);
+
         $serializer->registerStorableTypes([
             'user_cfg' => ['version' => 1, 'expected_classes' => [User::class]],
             'client' => ['version' => 1, 'expected_classes' => [Client::class, RelyingParty::class, OAuthDynamicClient::class, ConnectDynamicClient::class]],
@@ -190,6 +201,43 @@ class StoreManager extends Prefab {
         
         if ($id != null) return $this->load($type, $id);
         return null;
+    }
+
+    /**
+     * Returns an array of item IDs for a particular item type.
+     * 
+     * Note that item IDs may be returned naively. That is, there is no verification that
+     * any of the item IDs may contain valid data (e.g. the item may have expired).
+     * 
+     * @param string $type the item type
+     * @return array<string> a list of item IDs
+     */
+    public function list(string $type): array {
+        $result = [];
+        $stores = $this->getStores($type, self::CAPABILITY_READ);
+        foreach ($stores as $store) {
+            $result = array_merge($result, $store->list($type));
+        }
+
+        return array_unique($result);
+    }
+
+    /**
+     * Returns whether an item with a specified item ID exists.
+     *
+     * @param string $type the item type
+     * @param string $id the identifier of the item to load
+     * @return bool true if the item exists
+     */
+    public function exists(string $type, string $id): bool {
+        $result = false;
+        $stores = $this->getStores($type, self::CAPABILITY_READ);
+        foreach ($stores as $store) {
+            $result = $store->exists($type, $id);
+            if ($result == true) continue;
+        }
+
+        return $result;
     }
 
     /**
@@ -525,6 +573,7 @@ class StoreManager extends Prefab {
                 if (($info['capabilities'] & self::CAPABILITY_WRITE) !== 0) {
                     /** @var WriteableStoreInterface $store */
                     $store = $info['module'];
+                    $event->addResult('Running garbage collection on ' . $store::class);
                     $store->gc();
                 }
             }

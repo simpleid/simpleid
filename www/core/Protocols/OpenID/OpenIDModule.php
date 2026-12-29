@@ -33,6 +33,7 @@ use SimpleID\Crypt\Random;
 use SimpleID\Crypt\SecurityToken;
 use SimpleID\Protocols\ProtocolResult;
 use SimpleID\Protocols\ProtocolResultEvent;
+use SimpleID\Store\StoreCollectionEvent;
 use SimpleID\Store\StoreManager;
 use SimpleID\Util\Events\BaseDataCollectionEvent;
 use SimpleID\Util\Events\UIBuildEvent;
@@ -44,6 +45,8 @@ use SimpleID\Util\UI\Template;
 
 /**
  * The module for authentication under OpenID version 1.1 and 2.0
+ * 
+ * @phpstan-type _StatelessResponseNonceData array{response_nonce: string, assoc_handle: string}
  */
 class OpenIDModule extends Module implements ProtocolResult {
 
@@ -52,8 +55,8 @@ class OpenIDModule extends Module implements ProtocolResult {
 
     const DEFAULT_SCOPE = 'tag:simpleid.sf.net,2021:openid:default';
 
-    /** @var \Cache */
-    protected $cache;
+    /** @var StoreManager */
+    protected $store;
 
     /** @var ModuleManager */
     protected $mgr;
@@ -66,7 +69,7 @@ class OpenIDModule extends Module implements ProtocolResult {
 
     function __construct() {
         parent::__construct();
-        $this->cache = \Cache::instance();
+        $this->store = StoreManager::instance();
         $this->mgr = ModuleManager::instance();
     }
 
@@ -101,6 +104,15 @@ class OpenIDModule extends Module implements ProtocolResult {
                 }
                 break;
         }
+    }
+
+    /**
+     * @see SimpleID\Store\StoreManager::initStores();
+     * @return void
+     */
+    public function onStoreCollectionEvent(StoreCollectionEvent $event) {
+        $event->addType(Association::STORE_ITEM_TYPE, Association::class, expirable: true);
+        $event->addType('openid_response', expirable: true);
     }
 
     /**
@@ -215,7 +227,7 @@ class OpenIDModule extends Module implements ProtocolResult {
         $association = new Association(Association::ASSOCIATION_SHARED, $assoc_type);
         $this->logger->log(LogLevel::INFO, 'Created association: ' . $association->toString());
 
-        $this->cache->set($association->getHandle() . '.openid_association', $association, SIMPLEID_SHORT_TOKEN_EXPIRES_IN);
+        $this->store->save(Association::STORE_ITEM_TYPE, $association, ttl: SIMPLEID_SHORT_TOKEN_EXPIRES_IN);
 
         $response = new Response($request);
         $response->setArray($association->getOpenIDResponse($session_type, $dh_consumer_public, $dh_modulus, $dh_gen));
@@ -642,16 +654,15 @@ class OpenIDModule extends Module implements ProtocolResult {
      * is created
      * @return Response the signed OpenID response
      */
-    protected function signResponse($response, $assoc_handle = NULL) {
-        $cache = \Cache::instance();
-        
+    protected function signResponse($response, $assoc_handle = NULL) {    
         if (!$assoc_handle) {
             $assoc = new Association(Association::ASSOCIATION_PRIVATE);
             $response['assoc_handle'] = $assoc->getHandle();
         } else {
-            $assoc = $cache->get(rawurlencode($assoc_handle) . '.openid_association');
+            /** @var ?Association $assoc */
+            $assoc = $this->store->load(Association::STORE_ITEM_TYPE, $assoc_handle);
             
-            if ($assoc->getCreationTime() + SIMPLEID_SHORT_TOKEN_EXPIRES_IN < time()) {
+            if (($assoc == null) || ($assoc->getCreationTime() + SIMPLEID_SHORT_TOKEN_EXPIRES_IN < time())) {
                 // Association has expired, need to create a new one
                 $this->logger->log(LogLevel::NOTICE, 'Association handle ' . $assoc->getHandle() . ' expired.  Using stateless mode.');
                 $response['invalidate_handle'] = $assoc_handle;
@@ -663,10 +674,12 @@ class OpenIDModule extends Module implements ProtocolResult {
         // If we are using stateless mode, then we need to cache the response_nonce
         // so that the RP can only verify once
         if ($assoc->isPrivate() && isset($response['response_nonce'])) {
-            $cache->set(rawurlencode($response['response_nonce']) . '.openid_response' , [
+            /** @var _StatelessResponseNonceData $stateless */
+            $stateless = [
                 'response_nonce' => $response['response_nonce'],
-                'association' => $assoc
-            ], SIMPLEID_SHORT_TOKEN_EXPIRES_IN);
+                'assoc_handle' => $assoc->getHandle()
+            ];
+            $this->store->save('openid_response', $response['response_nonce'], $stateless, SIMPLEID_SHORT_TOKEN_EXPIRES_IN);
         }
         
         $response['sig'] = $assoc->sign($response);
@@ -688,14 +701,13 @@ class OpenIDModule extends Module implements ProtocolResult {
         $this->logger->log(LogLevel::DEBUG, 'SimpleID\Protocols\OpenID\OpenIDModule->check_authentication');
         $this->logger->log(LogLevel::INFO, 'OpenID direct verification', $request->toArray());
 
-        $cache = \Cache::instance();
-        
         $response = new Response($request);
         $response['is_valid'] = ($this->verifySignatures($request)) ? 'true' : 'false';
 
         // RP wants to check whether a handle is invalid
         if (isset($request['openid.invalidate_handle'])) {
-            $invalid_assoc = $cache->get(rawurlencode($request['openid.invalidate_handle']) . 'openid_association');
+            /** @var ?Association $invalid_assoc */
+            $invalid_assoc = $this->store->load(Association::STORE_ITEM_TYPE, $request['openid.invalidate_handle']);
             
             if (!$invalid_assoc || ($invalid_assoc->getCreationTime() + SIMPLEID_SHORT_TOKEN_EXPIRES_IN < time())) {
                 // Yes, it's invalid
@@ -716,17 +728,21 @@ class OpenIDModule extends Module implements ProtocolResult {
      * @since 0.8
      */
     protected function verifySignatures($request) {
-        $cache = \Cache::instance();
-
-        // rawurlencode is used to ensure potentially dangerous input is made safe
-        $stateless = (isset($request['openid.response_nonce'])) ? $cache->get(rawurlencode($request['openid.response_nonce']) . '.openid_response') : NULL;
+        /** @var ?_StatelessResponseNonceData $stateless */
+        $stateless = (isset($request['openid.response_nonce'])) ? $this->store->load('openid_response', $request['openid.response_nonce']) : NULL;
         if ($stateless == NULL) {
             $this->logger->log(LogLevel::NOTICE, 'Response nonce not found: ' . $request['openid.response_nonce']);
             return false;
         }
-        $cache->clear(rawurlencode($request['openid.response_nonce']) . '.openid_response');
+        $this->store->delete('openid_response', $request['openid.response_nonce']);
 
-        $association = $stateless['association'];
+        /** @var ?Association $association */
+        $association = $this->store->load(Association::STORE_ITEM_TYPE, $stateless['assoc_handle']);
+
+        if ($association == null) {
+            $this->logger->log(LogLevel::WARNING, 'Attempting to verify with a non-existent association.');
+            return FALSE;
+        }
       
         if (!$association->isPrivate()) {
             $this->logger->log(LogLevel::WARNING, 'Attempting to verify an association with a shared key.');

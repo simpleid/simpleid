@@ -23,7 +23,6 @@
 namespace SimpleID\Auth;
 
 use \Base;
-use \Cache;
 use \Prefab;
 use Psr\Log\LogLevel;
 use SimpleID\ModuleManager;
@@ -31,7 +30,6 @@ use SimpleID\Store\StoreManager;
 use SimpleID\Crypt\Random;
 use SimpleID\Crypt\OpaqueIdentifier;
 use SimpleID\Util\Dumpable;
-use SimpleID\Util\Events\BaseDataCollectionEvent;
 use SimpleID\Util\Forms\FormState;
 
 /**
@@ -70,7 +68,7 @@ use SimpleID\Util\Forms\FormState;
  * @phpstan-type _AuthInfo array{uid: string, level: int, modules: array<string>, time: int, acr?: array<int|string>}
  * @phpstan-type _SessionServerData array{psid: string, uaid: string, renewed_time: int}
  */
-class AuthManager extends Prefab {
+class AuthManager extends Prefab implements Dumpable {
     const AUTH_LEVEL_SESSION = 0;
     /**
      * Constant denoting a non-interactive authentication level providing
@@ -144,6 +142,9 @@ class AuthManager extends Prefab {
      */
     protected const SERVER_DATA_ROTATE_TIME = self::IDLE_SESSION_EXPIRES_IN / 2;
 
+    /** The item type for StoreManager for storing server-side session data */
+    const SESSION_SERVER_DATA_ITEM_TYPE = 'login';
+
     /** @var string|null */
     static private $cookie_prefix = null;
 
@@ -153,8 +154,8 @@ class AuthManager extends Prefab {
     /** @var Base */
     protected $f3;
 
-    /** @var Cache */
-    protected $cache;
+    /** @var StoreManager */
+    protected $store;
 
     /** @var \Psr\Log\LoggerInterface */
     protected $logger;
@@ -178,7 +179,7 @@ class AuthManager extends Prefab {
 
     public function __construct() {
         $this->f3 = Base::instance();
-        $this->cache = Cache::instance();
+        $this->store = StoreManager::instance();
         $this->logger = $this->f3->get('logger');
         $this->mgr = ModuleManager::instance();
     }
@@ -245,7 +246,7 @@ class AuthManager extends Prefab {
      */
     public function resetSession(bool $remove_session_cookie = true) {
         if ($this->f3->exists('SESSION.auth.uid')) {
-            $this->cache->clear(rawurlencode($this->f3->get('SESSION.auth.uid')) . '.login');
+            $this->store->delete(self::SESSION_SERVER_DATA_ITEM_TYPE, $this->f3->get('SESSION.auth.uid'));
         }
 
         session_unset();            // Clears $_SESSION
@@ -283,11 +284,11 @@ class AuthManager extends Prefab {
         $this->logger->log(LogLevel::DEBUG, 'SimpleID\Auth\AuthManager->initUser');
 
         if ($this->f3->exists('SESSION.auth.uid')) {
-            $cache_name = rawurlencode($this->f3->get('SESSION.auth.uid')) . '.login';
+            $server_data_id = $this->f3->get('SESSION.auth.uid');
             $time = time();
 
             /** @var ?_SessionServerData $server_data */
-            $server_data = $this->cache->get($cache_name);
+            $server_data = $this->store->load(self::SESSION_SERVER_DATA_ITEM_TYPE, $server_data_id);
 
             if (($server_data != null) && ($server_data['psid'] == $this->psid)) {
                 $this->auth_info = $this->f3->get('SESSION.auth');
@@ -298,7 +299,7 @@ class AuthManager extends Prefab {
 
                 if ($server_data['renewed_time'] < $time - self::SERVER_DATA_ROTATE_TIME) {
                     $server_data['renewed_time'] = $time;
-                    $this->cache->set($cache_name, $server_data, self::IDLE_SESSION_EXPIRES_IN);
+                    $this->store->save(self::SESSION_SERVER_DATA_ITEM_TYPE, $server_data_id, $server_data, self::IDLE_SESSION_EXPIRES_IN);
                 }
 
                 $user_inited = true;
@@ -442,7 +443,7 @@ class AuthManager extends Prefab {
                 'renewed_time' => $time
             ];
 
-            $this->cache->set(rawurlencode($user['uid']) . '.login', $server_data, self::IDLE_SESSION_EXPIRES_IN);
+            $this->store->save(self::SESSION_SERVER_DATA_ITEM_TYPE, $user['uid'], $server_data, self::IDLE_SESSION_EXPIRES_IN);
         }
         if ($level > self::AUTH_LEVEL_NON_INTERACTIVE)
             $this->logger->log(LogLevel::INFO, 'Login successful: ' . $user['uid']);
@@ -496,7 +497,7 @@ class AuthManager extends Prefab {
             $event = new LogoutEvent($user);
             \Events::instance()->dispatch($event);
 
-            $this->cache->clear(rawurlencode($user['uid']) . '.login');
+            $this->store->delete(self::SESSION_SERVER_DATA_ITEM_TYPE, $user['uid']);
 
             $this->logger->log(LogLevel::INFO, 'Logout: ' . $user['uid']);
         }

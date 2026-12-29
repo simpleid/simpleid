@@ -22,6 +22,7 @@
 namespace SimpleID\Protocols\OAuth;
 
 use SimpleID\Crypt\Random;
+use SimpleID\Store\Storable;
 use SimpleID\Store\StoreManager;
 
 /**
@@ -35,7 +36,7 @@ use SimpleID\Store\StoreManager;
  * use the {@link isValid()} method to check whether the authorization code
  * is valid before using it to issue tokens, etc.
  */
-class Code implements TokenGrantType {
+class Code implements TokenGrantType, Storable {
     /**
      * Separator between the authorization code and the fully-qualified
      * authorisation ID.
@@ -43,6 +44,9 @@ class Code implements TokenGrantType {
      * @see Authorization
      */
     const CODE_SEPARATOR = '.';
+
+    /** The item type for StoreManager */
+    const STORE_ITEM_TYPE = 'code';
 
     /** @var string */
     private $cid;
@@ -72,7 +76,7 @@ class Code implements TokenGrantType {
      * Creates an authorization code.  This is used by this class's static
      * methods to create an instance of this class.
      */
-    protected function __construct() {
+    protected final function __construct() {
 
     }
 
@@ -106,12 +110,12 @@ class Code implements TokenGrantType {
      * @return Code|null the authorization code object
      */
     static protected function load($code) {
-        $cache = \Cache::instance();
+        $store = StoreManager::instance();
 
-        if (!$cache->exists($code . '.code')) return null;
+        if (!$store->exists(static::STORE_ITEM_TYPE, $code)) return null;
 
         /** @var Code $payload */
-        $payload = $cache->get($code . '.code');
+        $payload = $store->load(static::STORE_ITEM_TYPE, $code);
         if ($payload->expires < time()) return null;
         $payload->is_valid = true;
         return $payload;
@@ -135,7 +139,6 @@ class Code implements TokenGrantType {
     static public function create($authorization, $redirect_uri, $scope, $additional = []) {
         $code = new Code();
         $rand = new Random();
-        $cache = \Cache::instance();
 
         $code->cid = $rand->id();
         $code->aid = $authorization->getStoreID();
@@ -145,7 +148,7 @@ class Code implements TokenGrantType {
         $code->additional = $additional;
         $code->expires = time() + SIMPLEID_INSTANT_TOKEN_EXPIRES_IN;
 
-        $cache->set($code->getCode() . '.code', $code, SIMPLEID_INSTANT_TOKEN_EXPIRES_IN);
+        StoreManager::instance()->save(static::STORE_ITEM_TYPE, $code, ttl: SIMPLEID_INSTANT_TOKEN_EXPIRES_IN);
 
         $code->is_valid = true;
 
@@ -232,17 +235,55 @@ class Code implements TokenGrantType {
     }
 
     /**
-     * Deletes the authorization code from the cache, rendering it invalid.
+     * Deletes the authorization code from the store, rendering it invalid.
      * 
      * @return void
      */
     public function clear() {
-        $cache = \Cache::instance();
-        $cache->clear($this->getCode() . '.code');
+        StoreManager::instance()->delete(self::STORE_ITEM_TYPE, $this);
     }
 
     public function getGrantRef() {
         return substr($this->cid, -9);
+    }
+
+    public function getStoreType(): string {
+        return self::STORE_ITEM_TYPE;
+    }
+
+    public function getStoreID(): string {
+        return $this->getCode();
+    }
+
+    public function setStoreID($id): void {
+        // Does nothing as storeID is set based on other properties
+    }
+
+    public function getStoreData(): array {
+        return [
+            'cid' => $this->cid,
+            'aid' => $this->aid,
+            'auth_state' => $this->auth_state,
+            'redirect_uri' => $this->redirect_uri,
+            'scope' => $this->scope,
+            'expires' => $this->expires,
+            'additional' => $this->additional,
+        ];
+    }
+
+    public static function fromStoreData(array $data): static {
+        $code = new static();
+        $code->cid = $data['cid'];
+        $code->aid = $data['aid'];
+        $code->auth_state = $data['auth_state'];
+        $code->redirect_uri = $data['redirect_uri'];
+        $code->scope = $data['scope'];
+        $code->additional = $data['additional'];
+        $code->expires = $data['expires'];
+
+        $code->is_valid = ($data['expires'] >= time());
+
+        return $code;
     }
 }
 

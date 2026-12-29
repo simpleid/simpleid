@@ -964,7 +964,9 @@ class OAuthModule extends Module implements ProtocolResult {
      * @return void
      */
     public function onStoreCollectionEvent(StoreCollectionEvent $event) {
-        $event->addType('auth', Authorization::class);
+        $event->addType(Authorization::STORE_ITEM_TYPE, Authorization::class);
+        $event->addType(Code::STORE_ITEM_TYPE, Code::class, expirable: true);
+        $event->addType(Token::STORE_ITEM_TYPE, expirable: true);
     }
 
     /**

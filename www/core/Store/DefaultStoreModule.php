@@ -83,6 +83,20 @@ class DefaultStoreModule extends Module implements WriteableStoreInterface {
         }
     }
 
+    public function list($type) {
+        switch ($type) {
+            case 'client':
+                return array_unique(array_merge(
+                    $this->identities_store->list($type),
+                    $this->writeable_store->list($type)
+                ));
+            case 'user':
+                return $this->identities_store->list($type);
+            default:
+                return $this->writeable_store->list($type);
+        }
+    }
+
     public function exists($type, $id) {
         switch ($type) {
             case 'client':

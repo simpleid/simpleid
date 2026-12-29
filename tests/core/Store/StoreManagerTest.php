@@ -32,9 +32,11 @@ class StoreManagerTest extends TestCase {
         $manager = StoreManager::instance();
 
         $manager->save(self::VALUE_TYPE, 'alpha', [ 'a' => 1 ]);
+        $this->assertTrue($manager->exists(self::VALUE_TYPE, 'alpha'));
         $this->assertSame([ 'a' => 1 ], $manager->load(self::VALUE_TYPE, 'alpha'));
 
         $this->assertNull($manager->load(self::VALUE_TYPE, 'missing'));
+        $this->assertFalse($manager->exists(self::VALUE_TYPE, 'missing'));
         $manager->save(self::VALUE_TYPE, 'no', false);
         $manager->save(self::VALUE_TYPE, 'zero', 0);
         $this->assertFalse($manager->load(self::VALUE_TYPE, 'no', 'default'));
@@ -125,6 +127,10 @@ class StoreManagerTestStore implements WriteableStoreInterface {
     }
 
     public function gc() {}
+
+    public function list($type) {
+        return array_keys($this->items[$type]);
+    }
 }
 
 /**
