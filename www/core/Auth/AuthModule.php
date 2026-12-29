@@ -269,7 +269,7 @@ class AuthModule extends Module {
             $dispatcher->dispatch($event);
             $blocks = $event->getBlocksGroupedByRegion();
             if (!$event->isPropagationStopped()
-                && isset($blocks[LoginFormBuildEvent::DEFAULT_REGION]) && ($this->countBlocks($blocks[LoginFormBuildEvent::DEFAULT_REGION]) > 0)) {
+                && isset($blocks[LoginFormBuildEvent::DEFAULT_REGION]) && ($this->countBlocks($blocks[LoginFormBuildEvent::DEFAULT_REGION], true) > 0)) {
                 $form_state['verify_forms'] = $blocks;
                 $this->loginForm($params, $form_state);
                 return;
@@ -389,7 +389,7 @@ class AuthModule extends Module {
                 $block_additional_data[$block['id']] = array_diff_key($block, array_flip(['id', 'content']));;
             }
         }
-        if (!isset($forms[LoginFormBuildEvent::DEFAULT_REGION]) || $this->countBlocks($forms[LoginFormBuildEvent::DEFAULT_REGION]) == 0) {
+        if (!isset($forms[LoginFormBuildEvent::DEFAULT_REGION]) || $this->countBlocks($forms[LoginFormBuildEvent::DEFAULT_REGION], true) == 0) {
             $active_block_id = null;
         } else {
             $active_block_id = $forms[LoginFormBuildEvent::DEFAULT_REGION][0]['id'];
@@ -427,7 +427,7 @@ class AuthModule extends Module {
                 $this->f3->set('title', $this->f3->get('intl.common.login'));
                 break;
             case AuthManager::MODE_VERIFY:
-                if ($this->countBlocks($forms[LoginFormBuildEvent::DEFAULT_REGION]) == 0) return; // Nothing to verify
+                if ($this->countBlocks($forms[LoginFormBuildEvent::DEFAULT_REGION], true) == 0) return; // Nothing to verify
                 // Fall through
             case AuthManager::MODE_REENTER_CREDENTIALS:
                 $this->f3->set('submit_button', $this->f3->get('intl.common.verify'));
@@ -477,13 +477,17 @@ class AuthModule extends Module {
     }
 
     /**
-     * Returns the number of blocks in the specified array, ignore those
-     * blocks with the additional property `include_in_count` set to false
+     * Returns the number of blocks in the specified array, with the
+     * option to ignore blocks with the additional property
+     * `include_in_count` set to false
      * 
      * @param array<array<mixed>> $blocks an array of blocks
+     * @param bool $ignore whether to ignore blocks with
+     * `include_in_count` set to false
      * @return int the number of blocks
      */
-    protected function countBlocks(array $blocks): int {
+    protected function countBlocks(array $blocks, bool $ignore = false): int {
+        if (!$ignore) return count($blocks);
         return count(array_filter($blocks, function($block): bool {
             if (!isset($block['include_in_count'])) return true;
             return $block['include_in_count'];
