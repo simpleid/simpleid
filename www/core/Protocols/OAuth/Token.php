@@ -317,8 +317,8 @@ abstract class Token {
 
             /** @var ?_TokenServerData $server_data */
             $server_data = $store->load(self::STORE_ITEM_TYPE, $this->getServerDataStoreId());
-            if ($server_data === false) return;
-            if (base64_encode(hash('sha256', serialize($server_data), true)) !== $token_data[self::KEY_CACHE_HASH]) return;
+            if ($server_data == null) return;
+            if (!hash_equals(base64_encode(hash('sha256', serialize($server_data), true)), $token_data[self::KEY_CACHE_HASH])) return;
             $this->additional = $server_data['additional'];
 
             $this->is_parsed = true;            
