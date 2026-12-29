@@ -248,11 +248,11 @@ class RecoveryCodeAuthSchemeModule extends AuthSchemeModule {
             // Remove successful code from list and save
             array_splice($encoded_list, $valid_code_index, 1);
             $test_user->set('recovery.recovery_codes', $encoded_list);
-            $store->saveUser($test_user); // Save the drift
+            $store->saveUser($test_user);
 
             $event->addAuthModuleName(self::class);
             $event->setUser($test_user);
-            $event->setAuthLevel(AuthManager::AUTH_LEVEL_VERIFIED);
+            $event->setAuthLevel(AuthManager::AUTH_LEVEL_CREDENTIALS);
 
             $event->addMessage($this->f3->get('intl.core.auth_recovery.code_used'));
         }
