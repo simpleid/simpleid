@@ -23,7 +23,8 @@
 namespace SimpleID\Util\UI;
 
 use \Base;
-use \Markdown;
+use \DateTimeImmutable;
+use \DateTimeZone;
 use \Template as F3Template;
 use SimpleID\Util\Collections\ArrayWrapper;
 
@@ -63,6 +64,7 @@ class Template extends F3Template implements AttachmentManagerInterface {
         // Register filters
         $this->filter('attr', static::class . '::instance()->attr');
         $this->filter('js', static::class . '::instance()->js');
+        $this->filter('format_date', static::class . '::instance()->format_date');
         $this->filter('markdown', static::class . '::instance()->markdown');
         $this->filter('html_to_text', static::class . '::instance()->html_to_text');
     }
@@ -308,6 +310,21 @@ class Template extends F3Template implements AttachmentManagerInterface {
             $json = json_encode($json, $json_flags);
             return 'JSON.parse(\'' . substr($json, 1, -1) . '\')';
         }
+    }
+
+    /**
+     * Filter to format a date using DateTimeInterface::format
+     * 
+     * FatFree has a `format` filter, however it does not work reliably on dates.
+     * 
+     * @see https://www.php.net/manual/en/datetime.format.php
+     * @param int $timestamp the timestamp to format
+     * @param string $format the format string
+     * @return string
+     */
+    public function format_date(int $timestamp, string $format): string {
+        $time = DateTimeImmutable::createFromFormat('U', $timestamp, new DateTimeZone('UTC'));
+        return $time->format($format);
     }
 
     /**
