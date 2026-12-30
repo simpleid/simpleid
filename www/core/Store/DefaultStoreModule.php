@@ -22,7 +22,6 @@
 
 namespace SimpleID\Store;
 
-use SimpleID\Base\CronEvent;
 use SimpleID\Module;
 use SimpleID\Store\Filesystem\FilesystemStore;
 use SimpleID\Store\Filesystem\StaticYamlStore;
@@ -50,6 +49,11 @@ class DefaultStoreModule extends Module implements WriteableStoreInterface {
         $this->checkConfig();
         $this->identities_store = new StaticYamlStore($this->config['identities_dir']);
         $this->writeable_store = new FilesystemStore($this->config['store_dir']);
+    }
+
+    static function init($f3) {
+        $f3->route('GET /store/encode/@id [cli]', 'SimpleID\Store\DefaultStoreModule->encodeFileNameCli');
+        $f3->route('GET /store/decode/@name [cli]', 'SimpleID\Store\DefaultStoreModule->decodeFileNameCli');
     }
 
     /** @return void */
@@ -154,7 +158,7 @@ class DefaultStoreModule extends Module implements WriteableStoreInterface {
      * @return User|null data for the specified user
      */
     protected function readUser($uid) {
-        if (!$this->identities_store->isValidName($uid) || !$this->exists('user', $uid)) return null;
+        if (!$this->identities_store->isValidItemID($uid) || !$this->exists('user', $uid)) return null;
 
         /** @var User $user */
         $user = $this->identities_store->read('user', $uid);
@@ -177,7 +181,7 @@ class DefaultStoreModule extends Module implements WriteableStoreInterface {
      * @return bool whether the client name exists
      */
     protected function hasClient($cid) {
-        if ($this->identities_store->isValidName($cid)) {
+        if ($this->identities_store->isValidItemID($cid)) {
             if ($this->identities_store->exists('client', $cid)) return true;
             return ($this->writeable_store->exists('client', $cid));
         } else {
@@ -195,7 +199,7 @@ class DefaultStoreModule extends Module implements WriteableStoreInterface {
      * @return Client|null data for the specified user
      */
     protected function readClient($cid) {
-        if (!$this->identities_store->isValidName($cid) || !$this->hasClient($cid)) return null;
+        if (!$this->identities_store->isValidItemID($cid) || !$this->hasClient($cid)) return null;
 
         /** @var ?Client $client */
         $client = $this->writeable_store->read('client', $cid);
@@ -208,6 +212,28 @@ class DefaultStoreModule extends Module implements WriteableStoreInterface {
         }
         
         return $client;
+    }
+
+    /**
+     * Encodes an item ID into a form suitable for use as a file name.
+     * 
+     * @param \Base $f3
+     * @param array<string, string> $params the command line parameters
+     * @return void
+     */
+    public function encodeFileNameCli($f3, $params) {
+        print $this->identities_store->encodeFileName($params['id']);
+    }
+
+    /**
+     * Decodes a file name into an item ID
+     * 
+     * @param \Base $f3
+     * @param array<string, string> $params the command line parameters
+     * @return void
+     */
+    public function decodeFileNameCli($f3, $params): void {
+        print $this->identities_store->decodeFileName($params['name']);
     }
 }
 

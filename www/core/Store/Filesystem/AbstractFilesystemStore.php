@@ -50,12 +50,36 @@ abstract class AbstractFilesystemStore implements StoreInterface {
      *
      * For file system storage, a name is not valid if it contains either a
      * directory separator (i.e. / or \).
+     * 
+     * Note that a valid name does not
      *
      * @param string $name the name to check
      * @return boolean whether the name is valid for use with this store 
      */
-    public function isValidName($name) {
+    public function isValidItemID($name) {
         return (preg_match('!\A[^/\\\\]+\z!', $name) != false);
+    }
+
+    /**
+     * Encodes an item ID into a form suitable for use as a file name.
+     * 
+     * @param string $id the ID to encode
+     * @return string the encoded file name
+     */
+    public function encodeFileName(string $id): string {
+        $name = str_replace('%7E', '~', rawurlencode($id));
+        if (preg_match('/^\.+$/', $name)) $name = str_replace('.', '%2E', $name);
+        return $name;
+    }
+
+    /**
+     * Decodes a file name into an item ID
+     * 
+     * @param string $name the file name to decode
+     * @return string the item ID
+     */
+    public function decodeFileName(string $name): string {
+        return rawurldecode($name);
     }
 
     /**
@@ -109,6 +133,16 @@ abstract class AbstractFilesystemStore implements StoreInterface {
 
         return $found;
     }
+
+    /**
+     * Returns the name of the storage file corresponding to the specified item
+     * type and ID.
+     * 
+     * @param string $type the item type
+     * @param string $id the item ID
+     * @return string the file path, including the directory
+     */
+    abstract protected function getItemFileName(string $type, string $id): string;
 }
 
 ?>

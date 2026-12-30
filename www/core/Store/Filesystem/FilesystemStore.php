@@ -120,7 +120,7 @@ class FilesystemStore extends AbstractFilesystemStore implements WriteableStoreI
             foreach ($expirable_types as $type) {
                 if (str_ends_with($file, '.' . $type)) {
                     // Reading them automatically garbage collects.
-                    $id = rawurldecode(basename($file, '.' . $type));
+                    $id = $this->decodeFileName(basename($file, '.' . $type));
                     try {
                         $this->readValue($type, $id);
                     } catch (StoreException $e) {
@@ -142,7 +142,7 @@ class FilesystemStore extends AbstractFilesystemStore implements WriteableStoreI
      */
     protected function findKeyValue($type, $criteria, $value) {
         $cache = \Cache::instance();
-        $index = $cache->get($type . '_' . rawurldecode($criteria) . '.storeindex');
+        $index = $cache->get($type . '_' . $this->encodeFileName($criteria) . '.storeindex');
         if ($index === false) $index = [];
 
         $result = NULL;
@@ -157,8 +157,8 @@ class FilesystemStore extends AbstractFilesystemStore implements WriteableStoreI
             if (($filename === false) || (filetype($filename) != "file") || (!preg_match('/^(.+)\.' . preg_quote($type, '/') . '$/', $file, $matches))) continue;
             
             // File names are the item identifier, percent-encoded (see getKeyValueFile())
-            $name = rawurldecode($matches[1]);
-            $test = $this->readValue($type, $name);
+            $id = $this->decodeFileName($matches[1]);
+            $test = $this->readValue($type, $id);
 
             if ($test instanceof ArrayWrapper) {
                 $test_value = $test->get($criteria);
@@ -169,14 +169,14 @@ class FilesystemStore extends AbstractFilesystemStore implements WriteableStoreI
             }
         
             if ($test_value !== null) {
-                if ($this->equalsOrContainsValue($value, $test_value, $name, $index))
-                    $result = $name;
+                if ($this->equalsOrContainsValue($value, $test_value, $id, $index))
+                    $result = $id;
             }
         }
             
         closedir($dir);
 
-        $cache->set($type . '_' . rawurldecode($criteria) . '.storeindex', $index);
+        $cache->set($type . '_' . $this->encodeFileName($criteria) . '.storeindex', $index);
         
         return $result;
     }
@@ -197,9 +197,9 @@ class FilesystemStore extends AbstractFilesystemStore implements WriteableStoreI
      * data layout than this version of SimpleID understands
      */
     protected function readValue(string $type, string $id, bool $quarantine = true): mixed {
-        if (!$this->isValidName($id . '.' . $type)) return null;
+        if (!$this->isValidItemID($id . '.' . $type)) return null;
 
-        $file = $this->getKeyValueFile($type, $id);
+        $file = $this->getItemFileName($type, $id);
         if (!is_file($file)) return null;
 
         $raw = file_get_contents($file);
@@ -262,12 +262,12 @@ class FilesystemStore extends AbstractFilesystemStore implements WriteableStoreI
      * @throws StoreException if the value cannot be written
      */
     protected function writeItem(string $type, string $id, mixed $value, ?int $ttl = null): void {
-        if (!$this->isValidName($id . '.' . $type)) {
+        if (!$this->isValidItemID($id . '.' . $type)) {
             throw new \UnexpectedValueException("Invalid name for filesystem store");
         }
 
         $f3 = Base::instance();
-        $file = $this->getKeyValueFile($type, $id);
+        $file = $this->getItemFileName($type, $id);
 
         if ($ttl != null) {
             $expirable_types = StoreManager::instance()->getExpirableTypes();
@@ -288,12 +288,12 @@ class FilesystemStore extends AbstractFilesystemStore implements WriteableStoreI
      * @throws StoreException if the item cannot be deleted
      */
     protected function deleteItem(string $type, string $id): void {
-        if (!$this->isValidName($id . '.' . $type)) {
+        if (!$this->isValidItemID($id . '.' . $type)) {
             throw new \UnexpectedValueException("Invalid name for filesystem store");
         }
 
         $f3 = Base::instance();
-        $file = $this->getKeyValueFile($type, $id);
+        $file = $this->getItemFileName($type, $id);
 
         $f3->mutex($file, function() use ($file) {
             if (is_file($file) && !@unlink($file)) throw new StoreException('Cannot delete store file ' . $file);
@@ -382,13 +382,15 @@ class FilesystemStore extends AbstractFilesystemStore implements WriteableStoreI
     }
 
     /**
-     * @param string $type
-     * @param string $name
-     * @return string
+     * Returns the name of the storage file corresponding to the specified item
+     * type and ID.
+     * 
+     * @param string $type the item type
+     * @param string $id the item ID
+     * @return string the file path, including the directory
      */
-    private function getKeyValueFile($type, $name) {
-        $name = str_replace('%7E', '~', rawurlencode($name));
-        if (preg_match('/^\.+$/', $name)) $name = str_replace('.', '%2E', $name);
+    protected function getItemFileName(string $type, string $id): string {
+        $name = $this->encodeFileName($id);
         return $this->dir . '/' . $name . '.' . $type;
     }
 }

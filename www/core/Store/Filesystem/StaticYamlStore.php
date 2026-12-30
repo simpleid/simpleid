@@ -86,7 +86,7 @@ class StaticYamlStore extends AbstractFilesystemStore {
      */
     protected function findUser($criteria, $value) {
         $cache = \Cache::instance();
-        $index = $cache->get('users_' . rawurldecode($criteria) . '.storeindex');
+        $index = $cache->get('users_' . $this->encodeFileName($criteria) . '.storeindex');
         if ($index === false) $index = [];
         if (isset($index[$value])) return $index[$value];
 
@@ -114,7 +114,7 @@ class StaticYamlStore extends AbstractFilesystemStore {
             
         closedir($dir);
 
-        $cache->set('users_' . rawurldecode($criteria) . '.storeindex', $index);
+        $cache->set('users_' . $this->encodeFileName($criteria) . '.storeindex', $index);
         
         return $result;
     }
@@ -126,8 +126,8 @@ class StaticYamlStore extends AbstractFilesystemStore {
      * @return bool whether the user name exists
      */
     protected function hasUser($uid) {
-        if ($this->isValidName($uid)) {
-            $identity_file = $this->dir . "/$uid.user.yml";
+        if ($this->isValidItemID($uid)) {
+            $identity_file = $this->getItemFileName('user', $uid);
             return (file_exists($identity_file));
         } else {
             return false;
@@ -144,9 +144,9 @@ class StaticYamlStore extends AbstractFilesystemStore {
      * @return User|null data for the specified user
      */
     protected function readUser($uid) {
-        if (!$this->isValidName($uid) || !$this->hasUser($uid)) return null;
+        if (!$this->isValidItemID($uid) || !$this->hasUser($uid)) return null;
         
-        $identity_file = $this->dir . "/$uid.user.yml";
+        $identity_file = $this->getItemFileName('user', $uid);
 
         try {
             $data = Yaml::parseFile($identity_file);
@@ -165,8 +165,8 @@ class StaticYamlStore extends AbstractFilesystemStore {
      * @return bool whether the client name exists
      */
     protected function hasClient($cid) {
-        if ($this->isValidName($cid)) {
-            $client_file = $this->dir . "/$cid.client.yml";
+        if ($this->isValidItemID($cid)) {
+            $client_file = $this->getItemFileName('client', $cid);
             return (file_exists($client_file));
         } else {
             return false;
@@ -183,9 +183,9 @@ class StaticYamlStore extends AbstractFilesystemStore {
      * @return Client|null data for the specified user
      */
     protected function readClient($cid) {
-        if (!$this->isValidName($cid) || !$this->hasClient($cid)) return null;
+        if (!$this->isValidItemID($cid) || !$this->hasClient($cid)) return null;
 
-        $client_file = $this->dir . "/$cid.client.yml";
+        $client_file = $this->getItemFileName('client', $cid);
         $client = new Client();
 
         if (file_exists($client_file)) {
@@ -201,6 +201,19 @@ class StaticYamlStore extends AbstractFilesystemStore {
         $client->cid = $cid;
         
         return $client;
+    }
+
+    /**
+     * Returns the name of the storage file corresponding to the specified item
+     * type and ID.
+     * 
+     * @param string $type the item type
+     * @param string $id the item ID
+     * @return string the file path, including the directory
+     */
+    protected function getItemFileName(string $type, string $id): string {
+        $name = $this->encodeFileName($id);
+        return $this->dir . '/' . $name . '.' . $type . '.yml';
     }
 }
 
