@@ -323,7 +323,8 @@ class Template extends F3Template implements AttachmentManagerInterface {
      * @return string
      */
     public function format_date(int $timestamp, string $format): string {
-        $time = DateTimeImmutable::createFromFormat('U', $timestamp, new DateTimeZone('UTC'));
+        $time = DateTimeImmutable::createFromFormat('U', strval($timestamp), new DateTimeZone('UTC'));
+        if ($time === false) return strval($timestamp);
         return $time->format($format);
     }
 
