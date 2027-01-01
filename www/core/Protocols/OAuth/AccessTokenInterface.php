@@ -2,7 +2,7 @@
 /*
  * SimpleID
  *
- * Copyright (C) Kelvin Mo 2025-2026
+ * Copyright (C) Kelvin Mo 2025-2027
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public
